@@ -10,7 +10,7 @@ import { InvalidApiKeyError } from './lib/gif-provider.js';
 import Giphy from './lib/giphy.js';
 import Klipy from './lib/klipy.js';
 import observe from './lib/selector-observer.js';
-import { getSetting } from './lib/settings.js';
+import { getSetting, getSettings } from './lib/settings.js';
 import { initSlashCommand } from './lib/slash-command.js';
 import './style.css';
 
@@ -511,9 +511,10 @@ async function selectGif(event) {
   const searchInput = select('.ghg-search-input', form);
   const searchQuery = searchInput ? searchInput.value : '';
 
-  const useCollapsibleGifs = await getSetting('useCollapsibleGifs');
+  const { useCollapsibleGifs, gifWidth } = await getSettings();
   const gifSnippet = formatGif({
     url: gifUrl,
+    width: gifWidth,
     collapsible: useCollapsibleGifs,
     summary: searchQuery,
   });

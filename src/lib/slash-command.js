@@ -3,7 +3,7 @@ import Masonry from 'masonry-layout';
 import { insert } from 'text-field-edit';
 import LoadingIndicator from '../components/loading-indicator.js';
 import { formatGif } from './format-gif.js';
-import { getSetting } from './settings.js';
+import { getSettings } from './settings.js';
 
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
 
@@ -185,7 +185,7 @@ async function handleGifSelect(gifUrl) {
   }
 
   const { start, end, query } = capturedMatch;
-  const useCollapsible = await getSetting('useCollapsibleGifs');
+  const { useCollapsibleGifs: useCollapsible, gifWidth } = await getSettings();
 
   if (activeElement !== capturedElement || activeMatch !== capturedMatch) {
     return;
@@ -193,6 +193,7 @@ async function handleGifSelect(gifUrl) {
 
   const replacement = formatGif({
     url: gifUrl,
+    width: gifWidth,
     collapsible: useCollapsible,
     summary: query,
   });
