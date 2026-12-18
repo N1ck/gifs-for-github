@@ -2,21 +2,11 @@ import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
 import { insert } from 'text-field-edit';
 import LoadingIndicator from '../components/loading-indicator.js';
+import { isCommentField } from './comment-field.js';
 import { formatGif } from './format-gif.js';
 import { getSettings } from './settings.js';
 
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
-
-const COMMENT_CONTAINERS = [
-  'form',
-  'slash-command-expander',
-  '.js-previewable-comment-form',
-  '[role="form"]',
-  '[data-testid="comment-composer"]',
-  '[data-testid="markdown-editor-comment-composer"]',
-  '[class*="MarkdownEditor-module"]',
-  '[class*="ReviewMenuButton-module"]',
-].join(', ');
 
 let popup;
 let activeElement;
@@ -24,10 +14,6 @@ let activeMatch;
 let provider;
 let masonryInstance;
 let loadGeneration = 0;
-
-function isCommentField(element) {
-  return Boolean(element.closest(COMMENT_CONTAINERS));
-}
 
 function createPopup() {
   const element = (

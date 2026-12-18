@@ -24,6 +24,26 @@ function modernEditor(id, containerClass = 'CommentBoxContainer__9vE6Ia') {
     </slash-command-expander>`;
 }
 
+const prDescription = `
+  <fieldset id="description">
+    <legend>Body input</legend>
+    <div>
+      <markdown-toolbar for="body" role="toolbar" style="display: none"></markdown-toolbar>
+      <div class="writeWrapper__4K2MB1">
+        <div class="header__3BFPRT">
+          <div class="toolbar__GIIR8l">
+            <div data-component="ActionBar">
+              <div role="toolbar" aria-label="Formatting tools"><button>Bold</button></div>
+            </div>
+            <button>Saved replies</button>
+          </div>
+        </div>
+        <textarea id="body" aria-label="Markdown value"></textarea>
+      </div>
+      <div data-testid="markdown-editor-footer"><button>Save</button></div>
+    </div>
+  </fieldset>`;
+
 function classicEditor(id) {
   return `
     <form id="${id}" class="js-inline-comment-form">
@@ -117,6 +137,33 @@ for (const id of ['issue', 'review']) {
     await expect(page.locator(`#${otherId} textarea`)).toHaveValue(otherId === 'issue' ? 'Issue draft' : 'Review draft');
   });
 }
+
+test('editing a PR description inserts into the body and preserves the comment draft', async ({ page }) => {
+  await setup(page, `<section></section>${modernEditor('comment')}`);
+  await expect(page.locator('#comment .ghg-trigger')).toBeVisible();
+  await page.locator('#comment textarea').fill('Comment draft');
+  await page.locator('section').evaluate((section, markup) => {
+    section.innerHTML = markup;
+  }, prDescription);
+
+  const body = page.locator('#description');
+  await expect(body.getByLabel('Insert a GIF')).toBeVisible();
+  await body.locator('textarea').fill('Body draft');
+  await body.getByLabel('Insert a GIF').click();
+  await body.locator('.ghg-gif-selection').click();
+  await expect(body.locator('textarea')).toHaveValue('Body draft<img src="https://example.invalid/trending.gif"/>');
+  await expect(page.locator('#comment textarea')).toHaveValue('Comment draft');
+});
+
+test('PR description supports slash commands and a single visible button on initial load', async ({ page }) => {
+  await setup(page, prDescription, { enableSlashCommand: true });
+  await page.locator('#body').fill('/gif cats');
+  const gif = page.locator('.ghg-slash-popup .ghg-gif-selection');
+  await expect(gif).toBeVisible();
+  await gif.click();
+  await expect(page.locator('#body')).toHaveValue('<img src="https://example.invalid/cats.gif"/>');
+  await expect(page.getByLabel('Insert a GIF')).toBeVisible();
+});
 
 test('review editors added after load attach once and survive toolbar replacement', async ({ page }) => {
   await setup(page, '<div id="editors"></div>');

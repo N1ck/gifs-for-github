@@ -5,6 +5,7 @@ import select from 'select-dom';
 import { insert } from 'text-field-edit';
 import GifToolbarItem from './components/gif-toolbar-item.js';
 import LoadingIndicator from './components/loading-indicator.js';
+import { isCommentField } from './lib/comment-field.js';
 import { formatGif } from './lib/format-gif.js';
 import { InvalidApiKeyError } from './lib/gif-provider.js';
 import Giphy from './lib/giphy.js';
@@ -18,18 +19,6 @@ import './style.css';
 /* global DEBUG */
 
 let gifProvider = new Klipy();
-
-/** Containers that wrap a markdown comment field. */
-const COMMENT_FORM_SELECTORS = [
-  'form',
-  'slash-command-expander',
-  '.js-previewable-comment-form',
-  '[role="form"]',
-  '[data-testid="comment-composer"]',
-  '[data-testid="markdown-editor-comment-composer"]',
-  '[class*="MarkdownEditor-module__inputWrapper"]',
-  '[class*="ReviewMenuButton-module__CommentBoxContainer"]',
-].join(', ');
 
 /** Textareas and React comment fields across old and new GitHub UIs. */
 const TEXTAREA_SELECTORS = [
@@ -56,9 +45,7 @@ const TOOLBAR_SELECTOR = `:is(
 ):not(.ghg-has-gif-button)`;
 
 function isCommentTextarea(element) {
-  return Boolean(element.closest(
-    `${COMMENT_FORM_SELECTORS}, [class*="MarkdownEditor-module"], [class*="ReviewMenuButton-module"], #review-changes-modal`,
-  ));
+  return isCommentField(element) || Boolean(element.closest('#review-changes-modal'));
 }
 
 function findCommentContainer(toolbar) {
@@ -179,7 +166,8 @@ async function watchGifModals(element) {
  * Adds the GIF button to markdown toolbars.
  */
 function addToolbarButton(toolbar) {
-  if (!toolbar) {
+  // React editors pair the visible formatting tools with a hidden markdown-toolbar.
+  if (!toolbar || toolbar.style.display === 'none') {
     return;
   }
 
