@@ -291,10 +291,13 @@ async function init() {
   await initProvider();
   debugLog('Initializing GIFs for GitHub...');
 
-  const enableSlash = await getSetting('enableSlashCommand');
-  if (enableSlash) {
-    initSlashCommand(gifProvider);
-    debugLog('Slash command /gif enabled');
+  const { enableSlashCommand, enableBangShortcut } = await getSettings();
+  if (enableSlashCommand || enableBangShortcut) {
+    initSlashCommand(gifProvider, {
+      slash: enableSlashCommand,
+      bang: enableBangShortcut,
+    });
+    debugLog('Inline GIF search enabled', { enableSlashCommand, enableBangShortcut });
   }
 
   const existingToolbars = select.all(TOOLBAR_SELECTOR);

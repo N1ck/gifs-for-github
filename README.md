@@ -46,6 +46,10 @@ By default the extension uses [KLIPY](https://klipy.com) as its GIF provider. If
 
 <img src="assets/giphy-options-dialog.png" alt="Options page with GIPHY API key, slash command and GIF size settings">
 
+### `!` Shortcut
+
+Turn on **Enable `!` shortcut** in the options page to search for GIFs by typing `!` at the start of a line in any comment box, followed straight away by your search term, like `!cats`. A bare `!` shows trending GIFs. Markdown images (`![alt](url)`) are left alone. This works with or without the `/gif` slash command enabled.
+
 ### GIF Size
 
 By default GIFs are inserted at their original size. To make them smaller (or larger), open the extension's options page (see above), enter a width in pixels in the **GIF Size** section and click **Save**. Click **Clear (original size)** to go back to the default.

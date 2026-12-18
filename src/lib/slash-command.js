@@ -6,7 +6,10 @@ import { isCommentField } from './comment-field.js';
 import { formatGif } from './format-gif.js';
 import { getSettings } from './settings.js';
 
+// `/gif` or `/gif query` at the start of a line
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
+// `!` or `!query` at the start of a line, but not a Markdown image (`![`)
+const BANG_GIF_RE = /(?:^|\n)(!(?!\[)([^\n]*))$/;
 
 let popup;
 let activeElement;
@@ -14,6 +17,7 @@ let activeMatch;
 let provider;
 let masonryInstance;
 let loadGeneration = 0;
+let triggerPatterns = [SLASH_GIF_RE];
 
 function createPopup() {
   const element = (
@@ -268,18 +272,26 @@ function removeScrollListeners() {
   globalThis.removeEventListener('resize', handleScrollReposition);
 }
 
+function matchTrigger(text) {
+  for (const pattern of triggerPatterns) {
+    const match = text.match(pattern);
+    if (match) {
+      return { fullMatch: match[1], query: (match[2] || '').trim() };
+    }
+  }
+}
+
 function detectSlashGif(element) {
   if (element.tagName === 'TEXTAREA') {
     const value = element.value;
     const cursor = element.selectionStart;
     const textUpToCursor = value.slice(0, cursor);
-    const match = textUpToCursor.match(SLASH_GIF_RE);
+    const match = matchTrigger(textUpToCursor);
     if (!match) {
       return;
     }
 
-    const fullMatch = match[1];
-    const query = (match[2] || '').trim();
+    const { fullMatch, query } = match;
     return { start: cursor - fullMatch.length, end: cursor, query };
   }
 
@@ -297,13 +309,12 @@ function detectSlashGif(element) {
 
   const text = node.textContent;
   const offset = range.startOffset;
-  const match = text.slice(0, offset).match(SLASH_GIF_RE);
+  const match = matchTrigger(text.slice(0, offset));
   if (!match) {
     return;
   }
 
-  const fullMatch = match[1];
-  const query = (match[2] || '').trim();
+  const { fullMatch, query } = match;
   return { start: offset - fullMatch.length, end: offset, query, node };
 }
 
@@ -398,8 +409,15 @@ function handleClickOutside(event) {
   }
 }
 
-export function initSlashCommand(gifProvider) {
+/**
+ * @param {object} gifProvider - The GIF provider to search with
+ * @param {object} [triggers] - Which triggers open the popup
+ * @param {boolean} [triggers.slash] - `/gif query` at the start of a line
+ * @param {boolean} [triggers.bang] - `!query` at the start of a line
+ */
+export function initSlashCommand(gifProvider, { slash = true, bang = false } = {}) {
   provider = gifProvider;
+  triggerPatterns = [slash && SLASH_GIF_RE, bang && BANG_GIF_RE].filter(Boolean);
   document.addEventListener('input', handleInput, true);
   document.addEventListener('keydown', handleKeydown, true);
   document.addEventListener('focusin', handleFocus, true);
