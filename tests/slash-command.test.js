@@ -238,3 +238,30 @@ test('slash command insertion applies the configured GIF width', async ({ page }
   await page.locator(images).first().click();
   await expect(page.locator('#a')).toHaveValue('<img src="https://example.invalid/0-0.gif" width="300"/>');
 });
+
+test('the ! shortcut searches straight after the !', async ({ page }) => {
+  await setup(page, { enableSlashCommand: false, enableBangShortcut: true });
+  await page.locator('#a').fill('Before\n!cats');
+  await resolveSearch(page);
+  expect(await page.evaluate(() => globalThis.requests[0].query)).toBe('cats');
+  await expect(page.locator(`${popup} .ghg-slash-popup-title`)).toHaveText('Search: cats');
+  await page.locator(images).first().click();
+  await expect(page.locator('#a')).toHaveValue('Before\n<img src="https://example.invalid/0-0.gif"/>');
+});
+
+test('the ! shortcut leaves Markdown images and mid-line ! alone', async ({ page }) => {
+  await setup(page, { enableSlashCommand: false, enableBangShortcut: true });
+  await page.locator('#a').fill('![alt](https://example.invalid/a.png)');
+  await page.locator('#a').fill('Wow!cats');
+  await page.locator('#a').fill('/gif cats');
+  await page.clock.runFor(500);
+  await expect(page.locator(popup)).toHaveCount(0);
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+});
+
+test('the ! shortcut is off by default', async ({ page }) => {
+  await setup(page);
+  await page.locator('#a').fill('!cats');
+  await page.clock.runFor(500);
+  await expect(page.locator(popup)).toHaveCount(0);
+});

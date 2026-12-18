@@ -6,6 +6,7 @@ const input = document.querySelector('#giphy-api-key');
 const clearButton = document.querySelector('#clear-btn');
 const status = document.querySelector('#status');
 const slashCheckbox = document.querySelector('#enable-slash-command');
+const bangCheckbox = document.querySelector('#enable-bang-shortcut');
 const widthForm = document.querySelector('#width-form');
 const widthInput = document.querySelector('#gif-width');
 const clearWidthButton = document.querySelector('#clear-width-btn');
@@ -19,9 +20,10 @@ function showStatus(message, element = status) {
 }
 
 async function loadSettings() {
-  const { giphyApiKey, enableSlashCommand, gifWidth } = await getSettings();
+  const { giphyApiKey, enableSlashCommand, enableBangShortcut, gifWidth } = await getSettings();
   input.value = giphyApiKey || '';
   slashCheckbox.checked = enableSlashCommand;
+  bangCheckbox.checked = enableBangShortcut;
   widthInput.value = gifWidth || '';
 }
 
@@ -41,6 +43,11 @@ clearButton.addEventListener('click', async () => {
 slashCheckbox.addEventListener('change', async () => {
   await browser.storage.sync.set({ enableSlashCommand: slashCheckbox.checked });
   showStatus(slashCheckbox.checked ? 'Slash command enabled.' : 'Slash command disabled.');
+});
+
+bangCheckbox.addEventListener('change', async () => {
+  await browser.storage.sync.set({ enableBangShortcut: bangCheckbox.checked });
+  showStatus(bangCheckbox.checked ? '! shortcut enabled.' : '! shortcut disabled.');
 });
 
 async function saveGifWidth(width) {

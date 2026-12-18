@@ -45,6 +45,9 @@ if (newManifest.web_accessible_resources?.[0]?.resources) {
   newManifest.web_accessible_resources = newManifest.web_accessible_resources[0].resources;
 }
 
+// Only for editors; Firefox warns about the unknown property
+delete newManifest.$schema;
+
 delete newManifest.background.service_worker;
 delete newManifest.background.type;
 
