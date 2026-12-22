@@ -38,7 +38,7 @@ async function setup(page, settings = {}) {
       get: (defaults) => {
         const value = { ...defaults, ...stored };
         return globalThis.holdSettings ?
-          new Promise(resolve => globalThis.pendingSettings.push(() => resolve(value))) :
+            new Promise(resolve => globalThis.pendingSettings.push(() => resolve(value))) :
             Promise.resolve(value);
       },
       set: async values => Object.assign(stored, values),
