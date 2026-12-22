@@ -19,6 +19,8 @@ const newManifest = {
   },
 };
 
+delete newManifest.$schema;
+
 // Convert action to browser_action for MV2
 if (newManifest.action) {
   newManifest.browser_action = newManifest.action;
