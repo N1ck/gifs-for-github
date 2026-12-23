@@ -21,8 +21,8 @@ export async function getSettings() {
 }
 
 export async function watchSettings(apply) {
-  const stored = await browser.storage.sync.get(defaults);
-  apply(resolveSettings(stored));
+  let stored = {};
+  let ready = false;
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') {
@@ -34,9 +34,17 @@ export async function watchSettings(apply) {
       for (const key of keys) {
         stored[key] = changes[key].newValue ?? defaults[key];
       }
-      apply(resolveSettings(stored), changes);
+      if (ready) {
+        apply(resolveSettings(stored), changes);
+      }
     }
   });
+
+  // Changes received during the first read take precedence over its snapshot.
+  const initial = await browser.storage.sync.get(defaults);
+  stored = { ...initial, ...stored };
+  ready = true;
+  apply(resolveSettings(stored));
 }
 
 export function usesGiphy(settings) {

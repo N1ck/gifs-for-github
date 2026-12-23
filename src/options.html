@@ -9,35 +9,7 @@
   </head>
   <body>
     <main>
-      <section aria-labelledby="appearance">
-        <h2 id="appearance">GIF appearance</h2>
-        <div class="row">
-          <div>
-            <label for="gif-width">Width</label>
-            <p id="width-hint">Leave blank for the original size.</p>
-          </div>
-          <div class="width">
-            <input id="gif-width" type="text" inputmode="numeric" maxlength="4" placeholder="Original" aria-describedby="width-hint unit" autocomplete="off" />
-            <span id="unit">px</span>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label for="collapsible">Collapsible GIFs</label>
-            <p id="collapse-hint">Let readers hide the GIF in your comment.</p>
-          </div>
-          <input type="checkbox" role="switch" id="collapsible" aria-describedby="collapse-hint" />
-        </div>
-      </section>
-      <section aria-labelledby="inline">
-        <h2 id="inline">Inline search</h2>
-        <div class="modes" role="radiogroup" aria-labelledby="inline" aria-describedby="example">
-          <label><input type="radio" name="shortcut" value="off" checked /><span>Off</span></label>
-          <label><input type="radio" name="shortcut" value="slash" /><span><code>/gif</code></span></label>
-          <label><input type="radio" name="shortcut" value="bang" /><span><code>!</code></span></label>
-        </div>
-        <p id="example" aria-live="polite">Use the GIF button in the comment toolbar.</p>
-      </section>
+      <div id="preferences"></div>
       <details>
         <summary>Advanced<span id="current-provider">KLIPY</span></summary>
         <div class="row">

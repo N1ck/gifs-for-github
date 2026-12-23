@@ -197,3 +197,16 @@
 .ghg-slash-popup [hidden] {
   display: none !important;
 }
+
+.ghg-modal > .ghg-settings-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+
+.ghg-modal > [inert] {
+  visibility: hidden;
+}

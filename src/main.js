@@ -2,9 +2,9 @@ import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
 import select from 'select-dom';
 import { insert } from 'text-field-edit';
-import browser from 'webextension-polyfill';
 import GifToolbarItem from './components/gif-toolbar-item.js';
 import LoadingIndicator from './components/loading-indicator.js';
+import { bindPickerSettings, updatePickerSettings } from './components/picker-settings.js';
 import { isCommentField } from './lib/comment-field.js';
 import { formatGif } from './lib/format-gif.js';
 import { InvalidApiKeyError } from './lib/gif-provider.js';
@@ -75,7 +75,8 @@ function updateProviderLabel(input) {
   input.setAttribute('aria-label', isKlipy ? 'Search KLIPY' : 'Search for a GIF');
 }
 
-function applySettings(settings) {
+function applySettings(settings, changes) {
+  updatePickerSettings(settings, changes);
   const apiKey = usesGiphy(settings) ? settings.giphyApiKey : undefined;
   if (gifProvider.apiKey !== apiKey) {
     gifProvider = apiKey ? new Giphy(apiKey) : new Klipy();
@@ -100,7 +101,6 @@ function resetGifModals() {
   }
 }
 
-// Each toolbar owns its pending search and pagination, even when a second editor opens.
 function bindPicker(button) {
   const input = button.querySelector('.ghg-search-input');
   const results = button.querySelector('.ghg-gif-results');
@@ -108,9 +108,12 @@ function bindPicker(button) {
   let page = 0;
   let hasMore = false;
   let layout;
+  let loading = false;
+  let provider = gifProvider;
 
   function clearResults() {
     generation++;
+    loading = false;
     page = 0;
     hasMore = false;
     layout?.destroy();
@@ -119,8 +122,12 @@ function bindPicker(button) {
   }
 
   async function load(nextPage) {
+    if (!button.isConnected || provider !== gifProvider) {
+      return;
+    }
     const request = ++generation;
     const query = input.value;
+    loading = true;
     hasMore = false;
     if (nextPage === 1) {
       results.replaceChildren(LoadingIndicator.cloneNode(true));
@@ -128,10 +135,10 @@ function bindPicker(button) {
 
     try {
       const gifs = await (query ?
-          gifProvider.search(query, nextPage) :
-          gifProvider.getTrending(nextPage));
+          provider.search(query, nextPage) :
+          provider.getTrending(nextPage));
 
-      if (request !== generation) {
+      if (request !== generation || provider !== gifProvider || !button.isConnected) {
         return;
       }
 
@@ -160,7 +167,7 @@ function bindPicker(button) {
       page = nextPage;
       hasMore = true;
     } catch (error) {
-      if (request !== generation) {
+      if (request !== generation || provider !== gifProvider || !button.isConnected) {
         return;
       }
       if (nextPage > 1) {
@@ -172,6 +179,10 @@ function bindPicker(button) {
       showError(results, error instanceof InvalidApiKeyError ?
         'Your GIPHY API key appears to be invalid. Check the extension settings.' :
         'Something went wrong. Please try again.');
+    } finally {
+      if (request === generation) {
+        loading = false;
+      }
     }
   }
 
@@ -189,6 +200,9 @@ function bindPicker(button) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
+      if (!loading && results.querySelector('.ghg-no-results-found')) {
+        load(1);
+      }
     }
   });
   results.addEventListener('scroll', loadMore);
@@ -201,9 +215,11 @@ function bindPicker(button) {
     if (!button.open) {
       return;
     }
-    if (layout) {
+    if (provider !== gifProvider) {
+      resetPicker.get(button)();
+    } else if (layout) {
       layout.layout();
-    } else if (!results.hasChildNodes()) {
+    } else if (!loading) {
       search.cancel();
       load(1);
     }
@@ -213,6 +229,7 @@ function bindPicker(button) {
   resetPicker.set(button, () => {
     search.cancel();
     loadMore.cancel();
+    provider = gifProvider;
     clearResults();
     input.value = '';
     updateProviderLabel(input);
@@ -266,12 +283,7 @@ function addToolbarButton(toolbar) {
   const button = GifToolbarItem.cloneNode(true);
 
   bindPicker(button);
-  button.querySelector('.ghg-settings').addEventListener('click', (event) => {
-    event.stopPropagation();
-    if (event.isTrusted) {
-      browser.runtime.sendMessage({ type: 'openGifSettings' });
-    }
-  });
+  bindPickerSettings(button);
 
   // Fix space key handling in the input field
   button.addEventListener(

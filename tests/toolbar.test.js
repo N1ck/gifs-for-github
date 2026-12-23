@@ -299,7 +299,7 @@ test('collapsible GIFs keep the configured GIF width', async ({ page }) => {
   await expect(page.locator('textarea')).toHaveValue('<details open>\n  <summary><i>GIF</i></summary>\n  <img src="https://example.invalid/trending.gif" width="300"/>\n</details>');
 });
 
-test('the picker cog requests extension settings without changing the draft', async ({ page }) => {
+test('the picker cog stays in the draft and only the provider button opens extension settings', async ({ page }) => {
   await setup(page, modernEditor('issue'));
   await page.evaluate(() => {
     globalThis.messages = [];
@@ -311,8 +311,115 @@ test('the picker cog requests extension settings without changing the draft', as
   const cog = page.getByRole('button', { name: 'GIF settings' });
   await expect(cog).toHaveAttribute('type', 'button');
   await cog.click();
+  await expect(page.getByRole('dialog', { name: 'GIF settings' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to GIFs' })).toBeFocused();
+  expect(await page.evaluate(() => globalThis.messages)).toEqual([]);
+  await expect(page.locator('#giphy-api-key')).toHaveCount(0);
+  expect(await page.locator('.ghg-settings-panel').evaluate(panel => panel.shadowRoot.innerHTML)).not.toContain('test-key');
+  await page.getByRole('button', { name: /GIF provider GIPHY/ }).click();
   expect(await page.evaluate(() => globalThis.messages)).toEqual([{ type: 'openGifSettings' }]);
   await expect(editor).toHaveValue('Keep this draft');
+});
+
+test('Back restores the search, scroll and results and the next GIF uses the new settings', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGiphy = globalThis.fetch;
+    globalThis.queries = [];
+    globalThis.fetch = async (url) => {
+      globalThis.queries.push(new URL(url).searchParams.get('q') ?? 'trending');
+      const response = await fetchGiphy(url);
+      const { data } = await response.json();
+      return { json: async () => ({ data: Array.from({ length: 24 }, () => data[0]) }) };
+    };
+  });
+  await page.locator('summary').click();
+  const input = page.locator('.ghg-search-input');
+  const results = page.locator('.ghg-gif-results');
+  const images = results.locator('img');
+  await expect(images).toHaveCount(24);
+  await input.fill('cats');
+  await expect(images.first()).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
+  await results.evaluate((element) => {
+    globalThis.first = element.querySelector('img');
+    element.scrollTop = 120;
+  });
+  await page.locator('.ghg-settings').click();
+  await expect(input).toBeHidden();
+  await page.getByLabel('Width').fill('0240');
+  await page.getByLabel('Width').press('Enter');
+  await expect(page.getByLabel('Width')).toBeFocused();
+  await page.getByRole('switch').check();
+  await page.getByRole('radio', { name: '!' }).check();
+  await page.getByRole('button', { name: 'Back to GIFs' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('cats');
+  await expect(results).toHaveJSProperty('scrollTop', 120);
+  expect(await images.first().evaluate(img => img === globalThis.first)).toBe(true);
+  expect(await page.evaluate(() => globalThis.queries)).toEqual(['trending', 'cats']);
+  await images.nth(6).click();
+  await expect(page.locator('textarea')).toHaveValue('<details open>\n  <summary><i>cats</i></summary>\n  <img src="https://example.invalid/cats.gif" width="240"/>\n</details>');
+});
+
+test('Escape returns to results that arrived while settings were open', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGif = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      await new Promise(resolve => globalThis.release = resolve);
+      return fetchGif(url);
+    };
+  });
+  await page.locator('summary').click();
+  await page.waitForFunction(() => globalThis.release !== undefined);
+  await page.locator('.ghg-settings').click();
+  await page.evaluate(() => globalThis.release());
+  await expect(page.locator('.ghg-gif-selection')).toHaveCount(1);
+  await page.getByLabel('Width').fill('250');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ghg-search-input')).toBeFocused();
+  await expect(page.locator('.ghg-gif-selection')).toBeVisible();
+  await page.locator('.ghg-settings').click();
+  await expect(page.getByLabel('Width')).toHaveValue('250');
+});
+
+test('picker follows editor colours and live settings without clearing unfinished input', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.addStyleTag({ content: ':root { color-scheme: dark; }' });
+  const panel = page.locator('.ghg-settings-panel');
+  await page.locator('summary').click();
+  await page.locator('.ghg-settings').click();
+  await expect(panel).toHaveCSS('background-color', 'rgb(13, 17, 23)');
+  await page.addStyleTag({ content: ':root { --bgColor-default: #fff; --fgColor-default: #1f2328; }' });
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(panel).toHaveCSS('color', 'rgb(31, 35, 40)');
+  await page.getByLabel('Width').fill('185');
+  await page.evaluate(() => globalThis.browser.storage.sync.set({ useCollapsibleGifs: true, inlineSearch: 'slash' }));
+  await expect(page.getByRole('switch')).toBeChecked();
+  await expect(page.locator('[value="slash"]')).toBeChecked();
+  await expect(page.getByLabel('Width')).toHaveValue('185');
+  await page.locator('summary').click();
+  await expect(panel).toHaveCount(0);
+  await page.locator('summary').click();
+  await expect(page.locator('.ghg-search-input')).toBeVisible();
+  await page.locator('.ghg-settings').click();
+  await expect(page.getByLabel('Width')).toHaveValue('185');
+});
+
+test('a rejected save stays in the picker and restores the previous setting', async ({ page }) => {
+  await setup(page, modernEditor('issue'), { gifWidth: '300' });
+  await page.locator('summary').click();
+  await page.locator('.ghg-settings').click();
+  await page.evaluate(() => {
+    globalThis.browser.storage.sync.set = async () => {
+      throw new Error('Storage unavailable');
+    };
+  });
+  await page.getByLabel('Width').fill('240');
+  await page.getByLabel('Width').press('Enter');
+  await expect(page.getByRole('status')).toContainText('Could not save');
+  await expect(page.getByLabel('Width')).toHaveValue('300');
+  await expect(page.locator('textarea')).toHaveValue('');
 });
 
 test('switching provider drops pending results and never forwards the old query', async ({ page }) => {
@@ -384,4 +491,46 @@ test('scrolling fetches one extra page and a new query starts again at page one'
   await expect(images).toHaveCount(24);
   await expect(images.first()).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
   expect(await page.evaluate(() => globalThis.offsets)).toEqual(['0', '50', '0']);
+});
+
+test('a detached picker cannot send its pending search to a new provider', async ({ page }) => {
+  await page.clock.install();
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGif = globalThis.fetch;
+    globalThis.queries = [];
+    globalThis.fetch = async (url) => {
+      const { hostname, searchParams } = new URL(url);
+      if (searchParams.has('q')) {
+        globalThis.queries.push([hostname, searchParams.get('q')]);
+      }
+      return fetchGif(url);
+    };
+  });
+  await page.locator('summary').click();
+  await expect(page.locator('.ghg-gif-selection')).toBeVisible();
+  await page.locator('.ghg-search-input').fill('cats');
+  await page.evaluate(async () => {
+    document.querySelector('#issue').remove();
+    await globalThis.browser.storage.sync.set({ gifProvider: 'KLIPY' });
+  });
+  await page.clock.runFor(550);
+  expect(await page.evaluate(() => globalThis.queries)).toEqual([]);
+});
+
+test('reopening the GIF picker retries a failed trending request', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGif = globalThis.fetch;
+    globalThis.fetch = async () => {
+      globalThis.fetch = fetchGif;
+      throw new Error('Temporarily offline');
+    };
+  });
+  const toggle = page.locator('summary');
+  await toggle.click();
+  await expect(page.locator('.ghg-no-results-found')).toContainText('try again');
+  await toggle.click();
+  await toggle.click();
+  await expect(page.locator('.ghg-gif-selection')).toBeVisible();
 });

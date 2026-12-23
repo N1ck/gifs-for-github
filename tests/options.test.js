@@ -3,17 +3,23 @@ import { expect, test } from '@playwright/test';
 
 const distribution = new URL('../distribution/', import.meta.url);
 
-async function openOptions(page, settings) {
+async function openOptions(page, settings, duringRead = {}) {
   await page.route('https://example.invalid/*', async (route) => {
     const file = new URL(route.request().url()).pathname.slice(1);
     await route.fulfill({ path: fileURLToPath(new URL(file, distribution)) });
   });
-  await page.addInitScript((stored) => {
+  await page.addInitScript(({ stored, duringRead }) => {
     const listeners = [];
     globalThis.browser = {
       storage: {
         sync: {
-          get: async defaults => ({ ...defaults, ...stored }),
+          async get(defaults) {
+            const snapshot = { ...defaults, ...stored };
+            if (Object.keys(duringRead).length > 0) {
+              await this.set(duringRead);
+            }
+            return snapshot;
+          },
           set: async (values) => {
             Object.assign(stored, values);
             for (const listener of listeners) {
@@ -25,7 +31,7 @@ async function openOptions(page, settings) {
       },
     };
     globalThis.saved = stored;
-  }, settings);
+  }, { stored: settings, duringRead });
   await page.goto('https://example.invalid/options.html');
 }
 
@@ -98,4 +104,19 @@ test('an explicit Off overrides the old checkbox and storage failures are visibl
   await expect(page.getByRole('status')).toHaveText('Could not save settings. Please try again.');
   await expect(page.locator('[value="off"]')).toBeChecked();
   expect(await page.evaluate(() => globalThis.saved.inlineSearch)).toBe('off');
+});
+
+test('saving a GIF width with Enter keeps keyboard focus in the field', async ({ page }) => {
+  await openOptions(page, {});
+  const width = page.locator('#gif-width');
+  await width.fill('275');
+  await width.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(width).toBeFocused();
+});
+
+test('changes from the picker during the initial options read win over older settings', async ({ page }) => {
+  await openOptions(page, { inlineSearch: 'slash', gifWidth: '300' }, { inlineSearch: 'off', gifWidth: '240' });
+  await expect(page.locator('[value="off"]')).toBeChecked();
+  await expect(page.locator('#gif-width')).toHaveValue('240');
 });

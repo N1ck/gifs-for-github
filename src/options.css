@@ -1,4 +1,5 @@
-:root {
+:root,
+:host {
   --paper: #fff;
   --ink: #1f2328;
   --subtle: #f6f8fa;
@@ -10,7 +11,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root,
+  :host {
     --paper: #0d1117;
     --ink: #f0f6fc;
     --subtle: #151b23;
@@ -183,7 +185,7 @@ code {
 .modes input:checked + span {
   background: var(--paper);
   color: var(--accent);
-  border-color: var(--border);
+  border-color: var(--accent);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
 }
@@ -273,4 +275,108 @@ a {
   .modes input:checked + span {
     outline: 2px solid Highlight;
   }
+}
+
+:host {
+  --paper: var(--bgColor-default, light-dark(#fff, #0d1117));
+  --ink: var(--fgColor-default, light-dark(#1f2328, #f0f6fc));
+  --muted: var(--fgColor-muted, light-dark(#59636e, #a2aeba));
+  --subtle: var(--bgColor-muted, light-dark(#f6f8fa, #151b23));
+  --border: var(--borderColor-default, light-dark(#d1d9e0, #3d444d));
+  --accent: var(--fgColor-accent, light-dark(#0969da, #58a6ff));
+  --error: var(--fgColor-danger, light-dark(#b62324, #ff7b72));
+  display: flex;
+  flex-direction: column;
+  color-scheme: inherit;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: left;
+  white-space: normal;
+}
+
+header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 42px;
+  padding: 4px 16px 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+h1 {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  white-space: nowrap;
+}
+
+header #status {
+  margin-left: auto;
+  min-height: 0;
+}
+
+button {
+  border: none;
+  margin: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+#back {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+
+button:hover {
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+:host #preferences {
+  padding: 14px 18px 16px;
+}
+
+:host h2 {
+  font-size: 14px;
+}
+
+:host .row {
+  margin-top: 12px;
+}
+
+:host section + section {
+  padding-top: 13px;
+  margin-top: 15px;
+}
+
+:host .modes {
+  margin: 9px 0 6px;
+}
+
+#provider-settings {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 18px;
+  color: var(--ink);
+  border-top: 1px solid var(--border);
+  margin-top: auto;
+  font-weight: 500;
+}
+
+#provider-settings svg {
+  color: var(--muted);
 }
