@@ -10,6 +10,7 @@ async function openOptions(page, settings, duringRead = {}) {
   });
   await page.addInitScript(({ stored, duringRead }) => {
     const listeners = [];
+    globalThis.writes = [];
     globalThis.browser = {
       storage: {
         sync: {
@@ -21,6 +22,7 @@ async function openOptions(page, settings, duringRead = {}) {
             return snapshot;
           },
           set: async (values) => {
+            globalThis.writes.push(values);
             Object.assign(stored, values);
             for (const listener of listeners) {
               listener(Object.fromEntries(Object.keys(values).map(k => [k, { newValue: values[k] }])), 'sync');
@@ -113,6 +115,22 @@ test('saving a GIF width with Enter keeps keyboard focus in the field', async ({
   await width.press('Enter');
   await expect(page.getByRole('status')).toHaveText('Saved');
   await expect(width).toBeFocused();
+  await width.press('Tab');
+  expect(await page.evaluate(() => globalThis.writes)).toEqual([{ gifWidth: '275' }]);
+});
+
+test('clearing a key after saving with Enter in the same field restores KLIPY', async ({ page }) => {
+  await openOptions(page, { gifProvider: 'GIPHY' });
+  await page.locator('summary').click();
+  const key = page.locator('#giphy-api-key');
+  await key.fill('sample');
+  await key.press('Enter');
+  await expect(key).toBeFocused();
+  await expect(page.locator('#current-provider')).toHaveText('GIPHY');
+  await key.clear();
+  await key.press('Tab');
+  await expect(page.locator('#current-provider')).toHaveText('KLIPY');
+  expect(await page.evaluate(() => globalThis.writes)).toEqual([{ giphyApiKey: 'sample' }, { giphyApiKey: '' }]);
 });
 
 test('changes from the picker during the initial options read win over older settings', async ({ page }) => {

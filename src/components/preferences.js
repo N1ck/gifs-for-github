@@ -7,18 +7,19 @@ const examples = {
 };
 
 export function saveOnCommit(input, commit) {
-  let lastValue;
+  let edited = false;
   function submit() {
-    if (input.value !== lastValue) {
-      lastValue = input.value;
+    if (edited) {
+      edited = false;
       commit(input.value);
     }
   }
 
   input.addEventListener('input', () => {
-    lastValue = undefined;
+    edited = true;
   });
-  input.addEventListener('change', submit);
+  // After Enter, clearing the field can restore its original value without firing change.
+  input.addEventListener('blur', submit);
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
