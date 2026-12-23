@@ -1,128 +1,73 @@
-# <img src="src/images/icon48.png" width="45" align="left"> GIFs for GitHub
+# <img src="src/images/icon48.png" width="32" alt=""> GIFs for GitHub
 
-A Browser extension that makes it easy to search and add a GIF into any GitHub comment box.
+Search for GIFs right in the comment box on GitHub issues and pull requests.
 
-<img src="assets/demo.jpg" alt="Example image">
+**[Install for Chrome][chrome]** · **[Install for Firefox][firefox]**
 
----
+## Add a GIF
 
-## Install
+Click **GIF** in the comment toolbar, search for `kittens` and pick a GIF. You’ll see an `<img>` tag in your draft. Click **Preview** to see the GIF before you post.
 
-[link-chrome]: https://chrome.google.com/webstore/detail/gifs-for-github/dkgjnpbipbdaoaadbdhpiokaemhlphep 'Version published on Chrome Web Store'
-[link-firefox]: https://addons.mozilla.org/en-US/firefox/addon/gifs-for-github/ 'Version published on Mozilla Add-ons'
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/picker-dark.webp">
+  <img src="assets/picker-light.webp" width="826" alt="The GIF button at the right of the GitHub comment toolbar opens a picker showing results for kittens.">
+</picture>
 
-[<img src="https://raw.githubusercontent.com/alrra/browser-logos/90fdf03c/src/chrome/chrome.svg" width="48" alt="Chrome" valign="middle">][link-chrome] [<img valign="middle" src="https://img.shields.io/chrome-web-store/v/dkgjnpbipbdaoaadbdhpiokaemhlphep.svg?label=%20">][link-chrome]
+**Missing the GIF button?** Refresh the tab or [enable the extension on GitHub Enterprise](#github-enterprise).
 
-[<img src="https://raw.githubusercontent.com/alrra/browser-logos/90fdf03c/src/firefox/firefox.svg" width="48" alt="Firefox" valign="middle">][link-firefox] [<img valign="middle" src="https://img.shields.io/amo/v/gifs-for-github.svg?label=%20">][link-firefox]
+## Settings
 
----
+Click the cog next to **Select a GIF**. Use the back arrow or <kbd>Esc</kbd> to return to your search without losing your place.
 
-## Options
+- Set **Width** in pixels. Press <kbd>Enter</kbd> or click outside the field to save. Clear it for the original size.
+- Turn on **Collapsible GIFs** to let readers hide a GIF. It starts expanded, with your search as the caption. You can edit the caption before posting.
 
-### Collapsible GIFs
+[Watch the 14-second settings demo](assets/settings.gif)
 
-Right-click the extension icon and select **Use collapsible GIFs** to wrap GIFs in a `<details>` block instead of embedding them inline.
+<details>
+<summary>Open settings from your browser</summary>
 
-<img src="assets/right-click-collapse.png" alt="Right-click menu showing Use collapsible GIFs option">
+Click the extension icon for all settings, or right-click it to toggle **Use collapsible GIFs**.
 
-<img src="assets/collapse-function.gif" alt="Collapsible GIF in action">
+If the icon is hidden, open your browser’s extensions page.
 
-### GitHub Enterprise
+- In **Chrome**, find GIFs for GitHub at `chrome://extensions` and select **Details** → **Extension options**.
+- In **Firefox**, find GIFs for GitHub at `about:addons` and open **Preferences**.
 
-Right-click the extension icon on your GitHub Enterprise domain and select **Enable GIFs for GitHub on this domain** to enable the extension there.
+</details>
 
-<img src="assets/right-click-use-domain.png" alt="Right-click menu showing Enable GIFs for GitHub on this domain option">
+### Inline search
 
-### GIPHY API Key
+Inline search is off by default. Choose `/gif` or `!` in settings, then start a line with your shortcut.
 
-By default the extension uses [KLIPY](https://klipy.com) as its GIF provider. If you have your own [GIPHY](https://developers.giphy.com) API key and would like to use GIPHY instead, open the extension's options page and paste your key there.
+- `/gif kittens` searches as you type.
+- `!kittens` shows a prompt. Click it to search, or press <kbd>↓</kbd> then <kbd>Enter</kbd> at the end of your draft. If more text follows, use <kbd>Tab</kbd> then <kbd>Enter</kbd>.
 
-- **Chrome:** `chrome://extensions` → GIFs for GitHub → **Details → Extension options**
-- **Firefox:** `about:addons` → GIFs for GitHub → **Preferences**
+Use <kbd>↑</kbd> or <kbd>↓</kbd> to choose a GIF, <kbd>Enter</kbd> to insert it and <kbd>Esc</kbd> to dismiss the search.
 
-<img src="assets/right-click-options.png" alt="Right-click menu showing extension options (Chrome)">
+### GIF provider
 
-<img src="assets/right-click-preferences.png" alt="Right-click menu showing extension options (Firefox)">
+[KLIPY](https://klipy.com/) handles searches by default. If you installed from either store, you don’t need an API key.
 
-<img src="assets/giphy-options-dialog.png" alt="Options page with GIPHY API key, slash command and GIF size settings">
+<details>
+<summary>Use GIPHY with your own API key</summary>
 
-### GIF Size
+1. Click **GIF provider** in the picker settings.
+2. Open **Advanced** and select **GIPHY**.
+3. Paste your [GIPHY API key](https://developers.giphy.com/) and press <kbd>Enter</kbd>.
 
-By default GIFs are inserted at their original size. To make them smaller (or larger), open the extension's options page (see above), enter a width in pixels in the **GIF Size** section and click **Save**. Click **Clear (original size)** to go back to the default.
+Switching back to KLIPY keeps your key. To remove it, clear the field while GIPHY is selected and press <kbd>Enter</kbd>. Without a key, searches use KLIPY.
 
-When a width is set, it is added to every inserted GIF, whether it comes from the toolbar button, the `/gif` slash command or a collapsible GIF:
+</details>
 
-```html
-<img src="https://..." width="300"/>
-```
+## GitHub Enterprise
 
----
+On your GitHub Enterprise site, right-click the extension icon and select **Enable GIFs for GitHub on this domain**. Allow access when prompted, then refresh the page.
 
 ## Contributing
 
-```sh
-git clone https://github.com/N1ck/gifs-for-github
-cd gifs-for-github
-pnpm install
-pnpm run build   # Output goes to distribution/
-```
+[Build locally](CONTRIBUTING.md) · [Report a bug](https://github.com/N1ck/gifs-for-github/issues/new) · [Why I built this][blog]
 
-The default KLIPY provider needs an API key at build time. Create a `.env` file at the root of the project (it is gitignored) containing:
-
-```sh
-KLIPY_API_KEY=your_klipy_api_key
-```
-
-Without it, the extension builds but GIF searches fail unless a GIPHY API key is set in the options.
-
-```sh
-pnpm run watch   # Rebuild on file changes
-```
-
-### Browser tests
-
-The browser tests cover slash commands and existing toolbar insertion with mocked storage and GIF responses.
-
-```sh
-pnpm exec playwright install chromium
-pnpm run test:browser
-```
-
-### Project layout
-
-| Path | Purpose |
-| --- | --- |
-| `src/` | Extension source (loaded by webpack) |
-| `distribution/` | Build output (gitignored; load this in the browser) |
-| `assets/` | Screenshots and GIFs for this README |
-| `designs/` | Logo source files (Sketch) |
-
-### Debug Mode
-
-When developing, you can enable debug mode by setting the DEBUG environment variable:
-
-```bash
-DEBUG=true pnpm run build
-```
-
-This will output helpful logs prefixed with 🎨 when using the extension.
-
-Once built, load it in the browser of your choice with [web-ext](https://github.com/mozilla/web-ext):
-
-```sh
-npx web-ext run --target=chromium # Open extension in Chrome
-```
-
-```sh
-npx web-ext run # Open extension in Firefox
-```
-
-Or you can [load it manually in Chrome](https://www.smashingmagazine.com/2017/04/browser-extension-edge-chrome-firefox-opera-brave-vivaldi/#google-chrome-opera-vivaldi) or [Firefox](https://www.smashingmagazine.com/2017/04/browser-extension-edge-chrome-firefox-opera-brave-vivaldi/#mozilla-firefox).
-
----
-
-If you want to read about why I built this extension, and some of the challenges I faced, check out my [blog post][link-blogpost].
-
-[link-cws]: https://chrome.google.com/webstore/detail/gifs-for-github/dkgjnpbipbdaoaadbdhpiokaemhlphep?hl=en 'Version published on Chrome Web Store'
-[link-amo]: https://addons.mozilla.org/en-US/firefox/addon/gifs-for-github/ 'Version published on Mozilla Add-ons'
-[link-blogpost]: https://medium.com/we-build-vend/helping-engineers-gif-their-best-life-challenges-faced-when-building-the-gifs-for-github-f0cac9dd8fa5 "Helping Engineers GIF Their Best Life: Challenges Faced When Building the 'GIFs for GitHub' Extension"
+[chrome]: https://chromewebstore.google.com/detail/gifs-for-github/dkgjnpbipbdaoaadbdhpiokaemhlphep
+[firefox]: https://addons.mozilla.org/en-US/firefox/addon/gifs-for-github/
+[blog]: https://medium.com/we-build-lightspeed/helping-engineers-gif-their-best-life-challenges-faced-when-building-the-gifs-for-github-f0cac9dd8fa5

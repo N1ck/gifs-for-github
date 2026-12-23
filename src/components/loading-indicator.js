@@ -1,5 +1,5 @@
 export default (
-  <div class="anim-pulse">
+  <div class="anim-pulse" role="status" aria-label="Loading GIFs">
     <svg
       class="octicon octicon-octoface"
       viewBox="0 0 16 16"

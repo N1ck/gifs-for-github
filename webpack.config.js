@@ -54,7 +54,10 @@ export default {
     rules: [
       {
         test: /\.css$/,
-        use: ['style-loader', 'css-loader'],
+        oneOf: [
+          { resourceQuery: /inline/, type: 'asset/source' },
+          { use: ['style-loader', 'css-loader'] },
+        ],
       },
       {
         test: /\.js$/,

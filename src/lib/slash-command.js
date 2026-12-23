@@ -2,12 +2,16 @@ import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
 import { insert } from 'text-field-edit';
 import LoadingIndicator from '../components/loading-indicator.js';
-import { isCommentField } from './comment-field.js';
+import { isCommentField, isMarkdownField } from './comment-field.js';
 import { formatGif } from './format-gif.js';
 import { getSettings } from './settings.js';
 
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
+const BANG_GIF_RE = /(?:^|\n)(!(?![![=\s])([^\n]*))$/;
 
+let shortcut;
+let awaitingSearch = false;
+let searchHint;
 let popup;
 let activeElement;
 let activeMatch;
@@ -18,19 +22,27 @@ let loadGeneration = 0;
 function createPopup() {
   const element = (
     <div class="ghg-slash-popup" tabindex="-1">
+      <button type="button" class="ghg-bang-confirm">
+        <span />
+        <kbd />
+      </button>
       <div class="ghg-slash-popup-header">
         <span class="ghg-slash-popup-title">Trending GIFs</span>
       </div>
       <div class="ghg-slash-popup-results" />
     </div>
   );
-  document.body.append(element);
+  element.querySelector('.ghg-bang-confirm').addEventListener('click', confirmSearch);
   return element;
 }
 
 function getPopup() {
-  if (!popup) {
-    popup = createPopup();
+  popup ??= createPopup();
+  if (!popup.isConnected) {
+    document.body.append(popup);
+  }
+  if (searchHint && !searchHint.isConnected) {
+    document.body.append(searchHint);
   }
 
   return popup;
@@ -45,11 +57,13 @@ function positionPopup(element) {
   const spaceAbove = Math.max(0, rect.top - gap * 2);
   const spaceBelow = Math.max(0, viewportHeight - rect.bottom - gap * 2);
   const availableHeight = Math.max(spaceAbove, spaceBelow);
-  const height = Math.min(
-    360,
-    Math.max(0, viewportHeight - gap * 2),
-    availableHeight >= 160 ? availableHeight : 360,
-  );
+  const height = awaitingSearch ?
+    44 :
+      Math.min(
+        360,
+        Math.max(0, viewportHeight - gap * 2),
+        availableHeight >= 160 ? availableHeight : 360,
+      );
   const width = Math.max(0, Math.min(rect.width, 480, viewportWidth - gap * 2));
   const top = spaceAbove >= height ? rect.top - height - gap : rect.bottom + gap;
 
@@ -212,9 +226,53 @@ const debouncedLoadGifs = debounce(
   { wait: 400 },
 );
 
+function confirmSearch(event) {
+  if (!event.isTrusted || !awaitingSearch) {
+    return;
+  }
+
+  if (!activeElement.isConnected) {
+    hide();
+    return;
+  }
+
+  activeElement.focus({ preventScroll: true });
+  show(activeElement, activeMatch.query);
+}
+
+function offerSearch(element, query) {
+  // A leading ! can also be code. Keep the line local until the user asks to search.
+  const panel = getPopup();
+  awaitingSearch = true;
+  loadGeneration++;
+  destroyMasonry();
+  panel.style.display = 'flex';
+  positionPopup(element);
+  panel.querySelector('.ghg-slash-popup-header').hidden = true;
+  const results = panel.querySelector('.ghg-slash-popup-results');
+  results.replaceChildren();
+  results.hidden = true;
+  const button = panel.querySelector('.ghg-bang-confirm');
+  button.hidden = false;
+  button.querySelector('span').textContent = query ? `Search GIFs for “${query}”` : 'Show trending GIFs';
+  button.querySelector('kbd').textContent = activeMatch.atEnd ? '↓ Enter' : 'Tab Enter';
+  const hint = `Press ${activeMatch.atEnd ? 'Down' : 'Tab'} then Enter to search for GIFs.`;
+  if (searchHint.textContent !== hint) {
+    searchHint.textContent = hint;
+  }
+  addScrollListeners();
+}
+
 function show(element, query) {
+  awaitingSearch = false;
+  if (searchHint) {
+    searchHint.textContent = '';
+  }
   const popupElement = getPopup();
   positionPopup(element);
+  popupElement.querySelector('.ghg-bang-confirm').hidden = true;
+  popupElement.querySelector('.ghg-slash-popup-header').hidden = false;
+  popupElement.querySelector('.ghg-slash-popup-results').hidden = false;
   popupElement.style.display = 'flex';
 
   const title = popupElement.querySelector('.ghg-slash-popup-title');
@@ -226,6 +284,10 @@ function show(element, query) {
 }
 
 function hide() {
+  awaitingSearch = false;
+  if (searchHint) {
+    searchHint.textContent = '';
+  }
   debouncedLoadGifs.cancel();
   loadGeneration++;
 
@@ -268,19 +330,61 @@ function removeScrollListeners() {
   globalThis.removeEventListener('resize', handleScrollReposition);
 }
 
-function detectSlashGif(element) {
+function inCodeFence(text) {
+  let opening;
+  for (const line of text.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!marker) {
+      continue;
+    }
+    const rest = line.trimStart().slice(marker.length);
+    if (opening) {
+      if (marker.startsWith(opening) && !rest.trim()) {
+        opening = undefined;
+      }
+    } else if (marker[0] === '~' || !rest.includes('`')) {
+      opening = marker;
+    }
+  }
+  return Boolean(opening);
+}
+
+function matchShortcut(text) {
+  if (shortcut === 'slash') {
+    return text.match(SLASH_GIF_RE);
+  }
+  if (shortcut !== 'bang') {
+    return;
+  }
+  const match = text.match(BANG_GIF_RE);
+  if (match && !inCodeFence(text)) {
+    return match;
+  }
+}
+
+function atEndOfEditor(element, node, offset) {
+  // Empty blocks and line breaks after the caret still need the Down arrow.
+  for (let current = node; current !== element; current = current.parentNode) {
+    if (current.nextSibling) {
+      return false;
+    }
+  }
+  return offset === node.length;
+}
+
+function detectShortcut(element) {
   if (element.tagName === 'TEXTAREA') {
     const value = element.value;
     const cursor = element.selectionStart;
     const textUpToCursor = value.slice(0, cursor);
-    const match = textUpToCursor.match(SLASH_GIF_RE);
+    const match = matchShortcut(textUpToCursor);
     if (!match) {
       return;
     }
 
     const fullMatch = match[1];
     const query = (match[2] || '').trim();
-    return { start: cursor - fullMatch.length, end: cursor, query };
+    return { start: cursor - fullMatch.length, end: cursor, query, atEnd: cursor === value.length };
   }
 
   // contenteditable
@@ -291,20 +395,40 @@ function detectSlashGif(element) {
 
   const range = sel.getRangeAt(0);
   const node = range.startContainer;
-  if (node.nodeType !== Node.TEXT_NODE) {
+  if (node.nodeType !== Node.TEXT_NODE || !element.contains(node)) {
     return;
   }
 
   const text = node.textContent;
   const offset = range.startOffset;
-  const match = text.slice(0, offset).match(SLASH_GIF_RE);
+  let prefix = text.slice(0, offset);
+  let atEnd = false;
+  if (shortcut === 'bang') {
+    if (!BANG_GIF_RE.test(prefix) || node.parentElement.closest('code, pre')) {
+      return;
+    }
+    // Inline formatting can split a single line across multiple text nodes.
+    const before = range.cloneRange();
+    before.setStart(element, 0);
+    const content = before.cloneContents();
+    for (const block of content.querySelectorAll('br, div, p, li')) {
+      block.before('\n');
+    }
+    prefix = content.textContent;
+    atEnd = atEndOfEditor(element, node, offset);
+  }
+  const match = matchShortcut(prefix);
   if (!match) {
     return;
   }
 
   const fullMatch = match[1];
+  // Insertion replaces text in one node. A match starting in an earlier node has no valid offset here.
+  if (fullMatch.length > offset) {
+    return;
+  }
   const query = (match[2] || '').trim();
-  return { start: offset - fullMatch.length, end: offset, query, node };
+  return { start: offset - fullMatch.length, end: offset, query, node, atEnd };
 }
 
 function handleInput(event) {
@@ -318,11 +442,17 @@ function handleInput(event) {
     return;
   }
 
-  if (!isCommentField(element)) {
+  if (shortcut === 'bang' ? !isMarkdownField(element) : !isCommentField(element)) {
     return;
   }
 
-  const match = detectSlashGif(element);
+  const match = detectShortcut(element);
+  if (match && shortcut === 'bang') {
+    activeElement = element;
+    activeMatch = match;
+    offerSearch(element, match.query);
+    return;
+  }
 
   if (match) {
     if (activeElement !== element) {
@@ -351,7 +481,23 @@ function handleFocus(event) {
   }
 }
 
+function dismissMovedPrompt() {
+  if (!awaitingSearch || document.activeElement !== activeElement) {
+    return;
+  }
+  const { node, end } = activeMatch;
+  const selection = globalThis.getSelection();
+  const atPrompt = node ?
+    selection.isCollapsed && selection.anchorNode === node && selection.anchorOffset === end :
+    activeElement.selectionStart === end && activeElement.selectionEnd === end;
+  if (!atPrompt) {
+    hide();
+  }
+}
+
 function handleKeydown(event) {
+  // A key can arrive before the browser delivers selectionchange.
+  dismissMovedPrompt();
   if (!isVisible() || event.isComposing) {
     return;
   }
@@ -371,6 +517,30 @@ function handleKeydown(event) {
 
     event.preventDefault();
     event.stopPropagation();
+    return;
+  }
+
+  if (awaitingSearch) {
+    if (popup.contains(event.target)) {
+      if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        activeElement.focus({ preventScroll: true });
+      } else if (event.key === 'Tab') {
+        // The popup lives at the end of the page. Resume the editor's normal tab order.
+        activeElement.focus({ preventScroll: true });
+        hide();
+      }
+      return;
+    }
+    const focusKey = activeMatch.atEnd ? 'ArrowDown' : 'Tab';
+    if (event.key === focusKey && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      popup.querySelector('.ghg-bang-confirm').focus({ preventScroll: true });
+    } else if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+      hide();
+    }
     return;
   }
 
@@ -398,10 +568,27 @@ function handleClickOutside(event) {
   }
 }
 
-export function initSlashCommand(gifProvider) {
+export function configureShortcut(gifProvider, mode) {
+  if (shortcut === mode && provider === gifProvider) {
+    return;
+  }
+
+  hide();
   provider = gifProvider;
-  document.addEventListener('input', handleInput, true);
-  document.addEventListener('keydown', handleKeydown, true);
-  document.addEventListener('focusin', handleFocus, true);
-  document.addEventListener('mousedown', handleClickOutside, true);
+  shortcut = mode;
+  if (mode === 'bang') {
+    searchHint ??= <span class="ghg-search-hint" role="status" />;
+    document.body.append(searchHint);
+    document.addEventListener('selectionchange', dismissMovedPrompt, true);
+  } else {
+    document.removeEventListener('selectionchange', dismissMovedPrompt, true);
+    searchHint?.remove();
+    searchHint = undefined;
+  }
+  const listen = mode === 'off' ? 'removeEventListener' : 'addEventListener';
+  document[listen]('input', handleInput, true);
+  document[listen]('keydown', handleKeydown, true);
+  document[listen]('focusin', handleFocus, true);
+  document[listen]('mousedown', handleClickOutside, true);
+  document[listen]('turbo:render', hide);
 }

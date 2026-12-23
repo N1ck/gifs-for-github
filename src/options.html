@@ -2,155 +2,31 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GIFs for GitHub - Options</title>
-    <style>
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-        font-size: 14px;
-        color: #24292f;
-        width: 600px;
-        max-width: 100%;
-        margin: 16px auto;
-        padding: 0 16px;
-        box-sizing: border-box;
-      }
-
-      h2 {
-        font-size: 16px;
-        margin: 0 0 4px;
-      }
-
-      hr {
-        margin: 16px 0;
-        border: none;
-        border-top: 1px solid #d0d7de;
-      }
-
-      .inline-field {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .inline-field label {
-        margin-bottom: 0;
-      }
-
-      input#gif-width {
-        width: 80px;
-      }
-
-      p {
-        color: #57606a;
-        margin: 0 0 12px;
-        line-height: 1.5;
-      }
-
-      label {
-        display: block;
-        font-weight: 600;
-        margin-bottom: 6px;
-      }
-
-      input[type="text"] {
-        width: 100%;
-        padding: 6px 8px;
-        font-size: 14px;
-        border: 1px solid #d0d7de;
-        border-radius: 6px;
-        box-sizing: border-box;
-      }
-
-      .actions {
-        margin-top: 12px;
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-
-      button {
-        padding: 5px 16px;
-        font-size: 14px;
-        font-weight: 500;
-        border-radius: 6px;
-        border: 1px solid rgba(31, 35, 40, 0.15);
-        cursor: pointer;
-        background-color: #f6f8fa;
-      }
-
-      button[type="submit"] {
-        background-color: #1f883d;
-        color: #fff;
-        border-color: rgba(31, 35, 40, 0.15);
-      }
-
-      button.danger {
-        color: #cf222e;
-      }
-
-      #status,
-      .status {
-        font-size: 12px;
-        color: #57606a;
-      }
-
-      .note {
-        margin-top: 12px;
-        padding: 12px;
-        background: #ddf4ff;
-        border: 1px solid #54aeff;
-        border-radius: 6px;
-        color: #0550ae;
-        font-size: 13px;
-        line-height: 1.5;
-      }
-    </style>
+    <title>GIFs for GitHub settings</title>
+    <link rel="stylesheet" href="options.css" />
   </head>
   <body>
-    <h2>GIPHY API Key</h2>
-    <p>By default, GIFs for GitHub uses <a href="https://klipy.com" target="_blank">KLIPY</a> as its GIF provider. If you have your own GIPHY API key, you can use GIPHY instead.</p>
-
-    <form id="options-form">
-      <label for="giphy-api-key">GIPHY API Key</label>
-      <input type="text" id="giphy-api-key" placeholder="Paste your GIPHY API key here" spellcheck="false" autocomplete="off" />
-      <div class="actions">
-        <button type="submit">Save</button>
-        <button type="button" id="clear-btn" class="danger">Clear (use KLIPY)</button>
-        <span id="status"></span>
-      </div>
-    </form>
-
-    <div class="note">
-      This is an advanced option. You can get a GIPHY API key from <a href="https://developers.giphy.com" target="_blank">developers.giphy.com</a>. Note that GIPHY may charge for API usage depending on your usage level.
-    </div>
-
-    <hr />
-
-    <h2>Slash Command</h2>
-    <p>Type <code>/gif</code> at the start of a line in any comment box to search for and insert a GIF inline. Add a search term like <code>/gif cats</code> to search directly.</p>
-    <label style="display: flex; align-items: center; gap: 8px; font-weight: normal; cursor: pointer;">
-      <input type="checkbox" id="enable-slash-command" />
-      Enable <code>/gif</code> slash command
-    </label>
-
-    <hr />
-
-    <h2>GIF Size</h2>
-    <p>Width (in pixels) applied to inserted GIFs. Leave empty to use the GIF's original size.</p>
-    <form id="width-form">
-      <div class="inline-field">
-        <label for="gif-width">GIF width</label>
-        <input type="text" id="gif-width" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="e.g. 300" autocomplete="off" />
-        <span>px</span>
-      </div>
-      <div class="actions">
-        <button type="submit">Save</button>
-        <button type="button" id="clear-width-btn" class="danger">Clear (original size)</button>
-        <span id="width-status" class="status"></span>
-      </div>
-    </form>
-
+    <main>
+      <div id="preferences"></div>
+      <details>
+        <summary>Advanced<span id="current-provider">KLIPY</span></summary>
+        <div class="row">
+          <label for="provider">GIF provider</label>
+          <select id="provider">
+            <option>KLIPY</option>
+            <option>GIPHY</option>
+          </select>
+        </div>
+        <div id="credentials" hidden>
+          <label for="giphy-api-key">GIPHY API key</label>
+          <input type="password" id="giphy-api-key" placeholder="Paste your GIPHY API key" autocomplete="off" spellcheck="false" aria-describedby="key-hint" />
+          <p id="key-hint">Use your own <a href="https://developers.giphy.com/" target="_blank" rel="noopener noreferrer">GIPHY API key</a>. GIPHY may charge for usage. Without a key, searches use KLIPY.</p>
+        </div>
+      </details>
+      <div id="status" role="status"></div>
+    </main>
     <script src="options.js"></script>
   </body>
 </html>
