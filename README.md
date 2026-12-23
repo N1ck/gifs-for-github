@@ -17,44 +17,55 @@ A Browser extension that makes it easy to search and add a GIF into any GitHub c
 
 ---
 
-## Options
+## Settings
 
-### Collapsible GIFs
+Click the cog in the GIF picker or the extension icon in your browser toolbar. Both open the same settings page. It follows your browser's light or dark theme.
 
-Right-click the extension icon and select **Use collapsible GIFs** to wrap GIFs in a `<details>` block instead of embedding them inline.
+<img src="assets/settings.gif" width="520" alt="Changing the inline search shortcut, turning on collapsible GIFs and setting the width to 240 pixels in light and dark mode">
 
-<img src="assets/right-click-collapse.png" alt="Right-click menu showing Use collapsible GIFs option">
+<details>
+<summary>Open settings from the browser's extensions menu</summary>
+
+In Chrome, go to `chrome://extensions`, find GIFs for GitHub, then select **Details** and **Extension options**.
+
+<img src="assets/right-click-options.png" alt="Extension options in Chrome">
+
+In Firefox, go to `about:addons`, select GIFs for GitHub and open **Preferences**.
+
+<img src="assets/right-click-preferences.png" alt="Extension preferences in Firefox">
+
+</details>
+
+### Inline search
+
+Inline search is off by default. The GIF button works with any setting.
+
+- **`/gif`** Type `/gif cats` at the start of a line to search as you type.
+- **`!`** Type `!cats` at the start of a line, then press the down arrow or click the prompt to send the search. Press Escape to dismiss it.
+
+Click a GIF to insert it, or use the arrow keys to pick one and press Enter.
+
+### GIF appearance
+
+Set **Width** in pixels and press Enter or click outside the field to save. Clear the field to use the original size.
+
+Turn on **Collapsible GIFs** to let readers hide a GIF in your comment. You can also right-click the extension icon and select **Use collapsible GIFs**.
+
+<img src="assets/right-click-collapse.png" alt="Right-click menu showing Use collapsible GIFs">
 
 <img src="assets/collapse-function.gif" alt="Collapsible GIF in action">
+
+### GIF provider
+
+The extension uses [KLIPY](https://klipy.com) by default. To use your own [GIPHY API key](https://developers.giphy.com), open **Advanced**, select **GIPHY** and paste your key. Press Enter or click outside the field to save.
+
+Switching back to KLIPY keeps your saved key. To remove it, clear the key field while GIPHY is selected. Without a key, searches use KLIPY.
 
 ### GitHub Enterprise
 
 Right-click the extension icon on your GitHub Enterprise domain and select **Enable GIFs for GitHub on this domain** to enable the extension there.
 
 <img src="assets/right-click-use-domain.png" alt="Right-click menu showing Enable GIFs for GitHub on this domain option">
-
-### GIPHY API Key
-
-By default the extension uses [KLIPY](https://klipy.com) as its GIF provider. If you have your own [GIPHY](https://developers.giphy.com) API key and would like to use GIPHY instead, open the extension's options page and paste your key there.
-
-- **Chrome:** `chrome://extensions` → GIFs for GitHub → **Details → Extension options**
-- **Firefox:** `about:addons` → GIFs for GitHub → **Preferences**
-
-<img src="assets/right-click-options.png" alt="Right-click menu showing extension options (Chrome)">
-
-<img src="assets/right-click-preferences.png" alt="Right-click menu showing extension options (Firefox)">
-
-<img src="assets/giphy-options-dialog.png" alt="Options page with GIPHY API key, slash command and GIF size settings">
-
-### GIF Size
-
-By default GIFs are inserted at their original size. To make them smaller (or larger), open the extension's options page (see above), enter a width in pixels in the **GIF Size** section and click **Save**. Click **Clear (original size)** to go back to the default.
-
-When a width is set, it is added to every inserted GIF, whether it comes from the toolbar button, the `/gif` slash command or a collapsible GIF:
-
-```html
-<img src="https://..." width="300"/>
-```
 
 ---
 
@@ -81,7 +92,7 @@ pnpm run watch   # Rebuild on file changes
 
 ### Browser tests
 
-The browser tests cover slash commands and existing toolbar insertion with mocked storage and GIF responses.
+The browser tests cover settings, inline search and toolbar insertion with mocked storage and GIF responses.
 
 ```sh
 pnpm exec playwright install chromium
