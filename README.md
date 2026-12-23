@@ -19,9 +19,16 @@ A Browser extension that makes it easy to search and add a GIF into any GitHub c
 
 ## Settings
 
-Click the cog in the GIF picker or the extension icon in your browser toolbar. Both open the same settings page. It follows your browser's light or dark theme.
+Click the cog in the GIF picker to change the width, turn on collapsible GIFs or choose an inline search shortcut. Use the back arrow or press Escape to return to the same search and scroll position.
 
-<img src="assets/settings.gif" width="520" alt="Changing the inline search shortcut, turning on collapsible GIFs and setting the width to 240 pixels in light and dark mode">
+<details>
+<summary>Watch the 14-second demo</summary>
+
+<img src="assets/settings.gif" width="760" alt="Changing GIF settings from a comment, returning to the same kitten search and inserting a collapsible GIF at 240 pixels wide">
+
+</details>
+
+Click the extension icon in your browser toolbar for all settings, including the GIF provider.
 
 <details>
 <summary>Open settings from the browser's extensions menu</summary>
@@ -41,7 +48,7 @@ In Firefox, go to `about:addons`, select GIFs for GitHub and open **Preferences*
 Inline search is off by default. The GIF button works with any setting.
 
 - **`/gif`** Type `/gif cats` at the start of a line to search as you type.
-- **`!`** Type `!cats` at the start of a line, then press the down arrow or click the prompt to send the search. Press Escape to dismiss it.
+- **`!`** Type `!cats` at the start of a line. Click the prompt to search, or press the down arrow then Enter at the end of your draft. Press Escape to dismiss the prompt.
 
 Click a GIF to insert it, or use the arrow keys to pick one and press Enter.
 
@@ -57,7 +64,7 @@ Turn on **Collapsible GIFs** to let readers hide a GIF in your comment. You can 
 
 ### GIF provider
 
-The extension uses [KLIPY](https://klipy.com) by default. To use your own [GIPHY API key](https://developers.giphy.com), open **Advanced**, select **GIPHY** and paste your key. Press Enter or click outside the field to save.
+The extension uses [KLIPY](https://klipy.com) by default. To use your own [GIPHY API key](https://developers.giphy.com), click **GIF provider** in the picker settings. In the extension options, open **Advanced**, select **GIPHY** and paste your key. Press Enter or click outside the field to save.
 
 Switching back to KLIPY keeps your saved key. To remove it, clear the key field while GIPHY is selected. Without a key, searches use KLIPY.
 

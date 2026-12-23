@@ -27,7 +27,7 @@ async function setup(page, settings = {}) {
     </style>
     <form id="one"><markdown-toolbar></markdown-toolbar><textarea id="a"></textarea></form>
     <form><textarea id="b"></textarea></form>
-    <form><div id="editable" contenteditable="true" role="textbox"></div></form>
+    <form data-testid="comment-composer"><div id="editable" contenteditable="true" role="textbox"></div></form>
   `);
   await page.evaluate((settings) => {
     const stored = { enableSlashCommand: true, giphyApiKey: 'test-key', ...settings };
@@ -250,6 +250,9 @@ test('bang search waits for confirmation and leaves other shortcuts alone', asyn
   await page.clock.runFor(1000);
   expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
   await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.ghg-bang-confirm')).toBeFocused();
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  await page.keyboard.press('Enter');
   await resolveSearch(page);
   expect(await page.evaluate(() => globalThis.requests[0].query)).toBe('cats');
   await page.locator(images).first().click();
@@ -263,7 +266,16 @@ test('the existing slash preference never opts into bang search', async ({ page 
   await openSearch(page);
 });
 
-for (const text of ['/gif cats', 'hi!cats', '![alt](url)', '!!value', '~~~js\n!flag']) {
+for (const text of [
+  '/gif cats',
+  'hi!cats',
+  '![alt](url)',
+  '!!value',
+  '~~~js\n!flag',
+  '~~~~md\n~~~\n!flag',
+  '~~~~md\n```\n!flag',
+  '~~~~md\n~~~~ example\n!flag',
+]) {
   test(`bang mode ignores ${JSON.stringify(text)}`, async ({ page }) => {
     await setup(page, { inlineSearch: 'bang' });
     await page.locator('#a').fill(text);
@@ -298,9 +310,79 @@ test('a changed ! query needs a fresh confirmation and ignores late results', as
   const editor = page.locator('#a');
   await editor.fill('!cats');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await editor.fill('!dogs');
   await resolveSearch(page);
   await expect(page.locator(images)).toHaveCount(0);
   await expect(page.locator('.ghg-bang-confirm')).toContainText('dogs');
   expect(await page.evaluate(() => globalThis.requests.length)).toBe(1);
+});
+
+test('bang search ignores a textarea in an unrelated form', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  await page.locator('body').evaluate((body) => {
+    body.insertAdjacentHTML('beforeend', '<form aria-label="Edit profile"><textarea name="user[bio]"></textarea></form>');
+  });
+  const bio = page.locator('[name="user[bio]"]');
+  await bio.fill('!isReady');
+  await bio.press('ArrowDown');
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  await expect(page.locator(popup)).toBeHidden();
+});
+
+test('bang search resumes after a matching or longer closing fence', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('~~~~md\n~~~\n~~~~~  \n!cats');
+  await expect(page.locator('.ghg-bang-confirm')).toContainText('cats');
+});
+
+test('down arrow can move to the following line without sending code', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('first line\n\nlast line');
+  await editor.evaluate(field => field.setSelectionRange(11, 11));
+  await page.keyboard.insertText('!isReady');
+  await editor.press('ArrowDown');
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  expect(await editor.evaluate(field => field.selectionStart)).toBeGreaterThan(19);
+});
+
+test('pressing Escape on the focused search prompt returns to the draft without a request', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('!isReady');
+  await editor.press('ArrowDown');
+  await expect(page.locator('.ghg-bang-confirm')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('!isReady');
+  await expect(page.locator(popup)).toBeHidden();
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+});
+
+for (const html of ['<strong>Before</strong>!flag', '<code>!flag</code>', '<div>~~~</div><div>!flag</div>']) {
+  test(`bang mode ignores formatted text in ${html}`, async ({ page }) => {
+    await setup(page, { inlineSearch: 'bang' });
+    await page.locator('#editable').evaluate((element, html) => {
+      element.focus();
+      element.innerHTML = html;
+      const node = element.lastChild.lastChild ?? element.lastChild;
+      globalThis.getSelection().collapse(node, node.length);
+      element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }, html);
+    await expect(page.locator(popup)).toBeHidden();
+  });
+}
+
+test('a confirmed bang search works in rich text comments', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#editable');
+  await editor.fill('!cats');
+  await expect(page.locator('.ghg-bang-confirm')).toContainText('cats');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await resolveSearch(page);
+  await page.locator(images).first().click();
+  await expect(editor).toHaveText('<img src="https://example.invalid/0-0.gif"/>');
 });

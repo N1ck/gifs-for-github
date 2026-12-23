@@ -2,7 +2,7 @@ import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
 import { insert } from 'text-field-edit';
 import LoadingIndicator from '../components/loading-indicator.js';
-import { isCommentField } from './comment-field.js';
+import { isCommentField, isMarkdownField } from './comment-field.js';
 import { formatGif } from './format-gif.js';
 import { getSettings } from './settings.js';
 
@@ -11,6 +11,7 @@ const BANG_GIF_RE = /(?:^|\n)(!(?![![=\s])([^\n]*))$/;
 
 let shortcut;
 let awaitingSearch = false;
+let searchHint;
 let popup;
 let activeElement;
 let activeMatch;
@@ -21,7 +22,10 @@ let loadGeneration = 0;
 function createPopup() {
   const element = (
     <div class="ghg-slash-popup" tabindex="-1">
-      <button type="button" class="ghg-bang-confirm" />
+      <button type="button" class="ghg-bang-confirm">
+        <span />
+        <kbd>↓ Enter</kbd>
+      </button>
       <div class="ghg-slash-popup-header">
         <span class="ghg-slash-popup-title">Trending GIFs</span>
       </div>
@@ -224,6 +228,11 @@ function confirmSearch(event) {
     return;
   }
 
+  if (!activeElement.isConnected) {
+    hide();
+    return;
+  }
+
   activeElement.focus({ preventScroll: true });
   show(activeElement, activeMatch.query);
 }
@@ -242,12 +251,20 @@ function offerSearch(element, query) {
   results.hidden = true;
   const button = panel.querySelector('.ghg-bang-confirm');
   button.hidden = false;
-  button.textContent = query ? `↓ Search GIFs for “${query}”` : '↓ Show trending GIFs';
+  button.querySelector('span').textContent = query ? `Search GIFs for “${query}”` : 'Show trending GIFs';
+  button.querySelector('kbd').hidden = !activeMatch.atEnd;
+  const hint = activeMatch.atEnd ? 'Press Down then Enter to search for GIFs.' : 'Click the prompt to search for GIFs.';
+  if (searchHint.textContent !== hint) {
+    searchHint.textContent = hint;
+  }
   addScrollListeners();
 }
 
 function show(element, query) {
   awaitingSearch = false;
+  if (searchHint) {
+    searchHint.textContent = '';
+  }
   const popupElement = getPopup();
   positionPopup(element);
   popupElement.querySelector('.ghg-bang-confirm').hidden = true;
@@ -265,6 +282,9 @@ function show(element, query) {
 
 function hide() {
   awaitingSearch = false;
+  if (searchHint) {
+    searchHint.textContent = '';
+  }
   debouncedLoadGifs.cancel();
   loadGeneration++;
 
@@ -307,6 +327,25 @@ function removeScrollListeners() {
   globalThis.removeEventListener('resize', handleScrollReposition);
 }
 
+function inCodeFence(text) {
+  let opening;
+  for (const line of text.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!marker) {
+      continue;
+    }
+    const rest = line.trimStart().slice(marker.length);
+    if (opening) {
+      if (marker.startsWith(opening) && !rest.trim()) {
+        opening = undefined;
+      }
+    } else if (marker[0] === '~' || !rest.includes('`')) {
+      opening = marker;
+    }
+  }
+  return Boolean(opening);
+}
+
 function matchShortcut(text) {
   if (shortcut === 'slash') {
     return text.match(SLASH_GIF_RE);
@@ -315,7 +354,7 @@ function matchShortcut(text) {
     return;
   }
   const match = text.match(BANG_GIF_RE);
-  if (match && (text.match(/^ {0,3}(?:`{3,}|~{3,})/gm)?.length ?? 0) % 2 === 0) {
+  if (match && !inCodeFence(text)) {
     return match;
   }
 }
@@ -332,7 +371,7 @@ function detectShortcut(element) {
 
     const fullMatch = match[1];
     const query = (match[2] || '').trim();
-    return { start: cursor - fullMatch.length, end: cursor, query };
+    return { start: cursor - fullMatch.length, end: cursor, query, atEnd: cursor === value.length };
   }
 
   // contenteditable
@@ -343,20 +382,38 @@ function detectShortcut(element) {
 
   const range = sel.getRangeAt(0);
   const node = range.startContainer;
-  if (node.nodeType !== Node.TEXT_NODE) {
+  if (node.nodeType !== Node.TEXT_NODE || !element.contains(node)) {
     return;
   }
 
   const text = node.textContent;
   const offset = range.startOffset;
-  const match = matchShortcut(text.slice(0, offset));
+  let prefix = text.slice(0, offset);
+  let atEnd = false;
+  if (shortcut === 'bang') {
+    if (!BANG_GIF_RE.test(prefix) || node.parentElement.closest('code, pre')) {
+      return;
+    }
+    // Inline formatting can split a single line across multiple text nodes.
+    const before = range.cloneRange();
+    before.setStart(element, 0);
+    const content = before.cloneContents();
+    for (const block of content.querySelectorAll('br, div, p, li')) {
+      block.before('\n');
+    }
+    prefix = content.textContent;
+    const after = range.cloneRange();
+    after.setEnd(element, element.childNodes.length);
+    atEnd = !after.toString();
+  }
+  const match = matchShortcut(prefix);
   if (!match) {
     return;
   }
 
   const fullMatch = match[1];
   const query = (match[2] || '').trim();
-  return { start: offset - fullMatch.length, end: offset, query, node };
+  return { start: offset - fullMatch.length, end: offset, query, node, atEnd };
 }
 
 function handleInput(event) {
@@ -370,7 +427,7 @@ function handleInput(event) {
     return;
   }
 
-  if (!isCommentField(element)) {
+  if (shortcut === 'bang' ? !isMarkdownField(element) : !isCommentField(element)) {
     return;
   }
 
@@ -433,10 +490,18 @@ function handleKeydown(event) {
   }
 
   if (awaitingSearch) {
-    if (event.key === 'ArrowDown' && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (popup.contains(event.target)) {
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        event.stopPropagation();
+        activeElement.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown' && activeMatch.atEnd && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
-      confirmSearch(event);
+      popup.querySelector('.ghg-bang-confirm').focus({ preventScroll: true });
     } else if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
       hide();
     }
@@ -475,6 +540,13 @@ export function configureShortcut(gifProvider, mode) {
   hide();
   provider = gifProvider;
   shortcut = mode;
+  if (mode === 'bang') {
+    searchHint ??= <span class="ghg-search-hint" role="status" />;
+    document.body.append(searchHint);
+  } else {
+    searchHint?.remove();
+    searchHint = undefined;
+  }
   const listen = mode === 'off' ? 'removeEventListener' : 'addEventListener';
   document[listen]('input', handleInput, true);
   document[listen]('keydown', handleKeydown, true);

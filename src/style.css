@@ -106,7 +106,7 @@
   z-index: 2;
 }
 
-/* Slash command /gif popup */
+/* Inline GIF search */
 .ghg-slash-popup {
   display: none;
   flex-direction: column;
@@ -182,6 +182,11 @@
 }
 
 .ghg-bang-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
   width: 100%;
   padding: 10px 12px;
   color: var(--fgColor-default, #24292f);
@@ -189,9 +194,30 @@
   text-align: left;
   border: none;
   cursor: pointer;
+}
+
+.ghg-bang-confirm span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ghg-bang-confirm kbd {
+  white-space: nowrap;
+}
+
+.ghg-bang-confirm:focus-visible {
+  outline: 2px solid var(--borderColor-accent, #0969da);
+  outline-offset: -3px;
+  border-radius: inherit;
+}
+
+.ghg-search-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .ghg-slash-popup [hidden] {

@@ -3,7 +3,7 @@ import browser from 'webextension-polyfill';
 const examples = {
   off: 'Use the GIF button in the comment toolbar.',
   slash: 'Type /gif cats at the start of a line to search for cats.',
-  bang: 'Type !cats at the start of a line, then press ↓ to send your search.',
+  bang: 'Type !cats on the last line, then press ↓ and Enter to search.',
 };
 
 export function saveOnCommit(input, commit) {

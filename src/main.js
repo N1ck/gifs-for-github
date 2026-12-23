@@ -5,7 +5,7 @@ import { insert } from 'text-field-edit';
 import GifToolbarItem from './components/gif-toolbar-item.js';
 import LoadingIndicator from './components/loading-indicator.js';
 import { bindPickerSettings, updatePickerSettings } from './components/picker-settings.js';
-import { isCommentField } from './lib/comment-field.js';
+import { isCommentField, TEXTAREA_SELECTORS } from './lib/comment-field.js';
 import { formatGif } from './lib/format-gif.js';
 import { InvalidApiKeyError } from './lib/gif-provider.js';
 import Giphy from './lib/giphy.js';
@@ -21,18 +21,6 @@ import './style.css';
 let gifProvider = new Klipy();
 const resetPicker = new WeakMap();
 
-/** Textareas and React comment fields across old and new GitHub UIs. */
-const TEXTAREA_SELECTORS = [
-  '.js-comment-field',
-  'textarea[aria-labelledby="comment-composer-heading"]',
-  '[name="issue[body]"]',
-  '[name="pull_request[body]"]',
-  '[name="comment[body]"]',
-  '[name="discussion[body]"]',
-  'textarea',
-  '[role="textbox"]',
-].join(', ');
-
 /** Outer markdown editor wrapper when the matched node is the inner Formatting tools bar. */
 const MARKDOWN_TOOLBAR_SELECTOR = [
   '[class^="Toolbar-module__toolbar"]',
@@ -45,15 +33,11 @@ const TOOLBAR_SELECTOR = `:is(
   markdown-toolbar
 ):not(.ghg-has-gif-button)`;
 
-function isCommentTextarea(element) {
-  return isCommentField(element) || Boolean(element.closest('#review-changes-modal'));
-}
-
 function findCommentContainer(toolbar) {
   let current = toolbar.parentElement;
   while (current && current !== document.body) {
     const field = current.querySelector(TEXTAREA_SELECTORS);
-    if (field && isCommentTextarea(field)) {
+    if (field && isCommentField(field)) {
       return current;
     }
     current = current.parentElement;
@@ -271,7 +255,7 @@ function addToolbarButton(toolbar) {
   const form = findCommentContainer(toolbar);
   const textArea = form?.querySelector(TEXTAREA_SELECTORS);
 
-  if (!form || !textArea || !isCommentTextarea(textArea)) {
+  if (!form || !textArea || !isCommentField(textArea)) {
     return;
   }
 
