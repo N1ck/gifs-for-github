@@ -7,7 +7,7 @@ const GITHUB_MAX_SIZE = 5 * 1024 * 1024;
 export default class Giphy extends GifProvider {
   constructor(apiKey) {
     super();
-    this._apiKey = apiKey;
+    this.apiKey = apiKey;
   }
 
   async _fetch(url) {
@@ -22,13 +22,13 @@ export default class Giphy extends GifProvider {
 
   async search(q, page = 1) {
     const offset = (page - 1) * PER_PAGE;
-    const url = `${BASE_URL}/search?api_key=${this._apiKey}&q=${encodeURIComponent(q)}&limit=${PER_PAGE}&offset=${offset}&rating=g`;
+    const url = `${BASE_URL}/search?api_key=${this.apiKey}&q=${encodeURIComponent(q)}&limit=${PER_PAGE}&offset=${offset}&rating=g`;
     return this._fetch(url);
   }
 
   async getTrending(page = 1) {
     const offset = (page - 1) * PER_PAGE;
-    const url = `${BASE_URL}/trending?api_key=${this._apiKey}&limit=${PER_PAGE}&offset=${offset}&rating=g`;
+    const url = `${BASE_URL}/trending?api_key=${this.apiKey}&limit=${PER_PAGE}&offset=${offset}&rating=g`;
     return this._fetch(url);
   }
 

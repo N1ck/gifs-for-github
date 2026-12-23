@@ -2,6 +2,7 @@ import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
 import select from 'select-dom';
 import { insert } from 'text-field-edit';
+import browser from 'webextension-polyfill';
 import GifToolbarItem from './components/gif-toolbar-item.js';
 import LoadingIndicator from './components/loading-indicator.js';
 import { isCommentField } from './lib/comment-field.js';
@@ -10,8 +11,8 @@ import { InvalidApiKeyError } from './lib/gif-provider.js';
 import Giphy from './lib/giphy.js';
 import Klipy from './lib/klipy.js';
 import observe from './lib/selector-observer.js';
-import { getSetting, getSettings } from './lib/settings.js';
-import { initSlashCommand } from './lib/slash-command.js';
+import { getSettings, usesGiphy, watchSettings } from './lib/settings.js';
+import { configureShortcut } from './lib/slash-command.js';
 import './style.css';
 
 // Global declaration for the webpack-injected DEBUG constant
@@ -74,11 +75,14 @@ function updateProviderLabel(input) {
   input.setAttribute('aria-label', isKlipy ? 'Search KLIPY' : 'Search for a GIF');
 }
 
-async function initProvider() {
-  const key = await getSetting('giphyApiKey');
-  if (key) {
-    gifProvider = new Giphy(key);
+function applySettings(settings) {
+  const apiKey = usesGiphy(settings) ? settings.giphyApiKey : undefined;
+  if (gifProvider.apiKey !== apiKey) {
+    gifProvider = apiKey ? new Giphy(apiKey) : new Klipy();
+    resetGifModals();
   }
+
+  configureShortcut(gifProvider, settings.inlineSearch);
 }
 
 // Debug mode is controlled by the DEBUG environment variable
@@ -262,6 +266,13 @@ function addToolbarButton(toolbar) {
   const button = GifToolbarItem.cloneNode(true);
 
   bindPicker(button);
+  button.querySelector('.ghg-settings').addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (event.isTrusted) {
+      browser.runtime.sendMessage({ type: 'openGifSettings' });
+    }
+  });
+
   // Fix space key handling in the input field
   button.addEventListener(
     'keydown',
@@ -315,14 +326,7 @@ function addToolbarButton(toolbar) {
  * and watching for new ones.
  */
 async function init() {
-  await initProvider();
-  debugLog('Initializing GIFs for GitHub...');
-
-  const enableSlash = await getSetting('enableSlashCommand');
-  if (enableSlash) {
-    initSlashCommand(gifProvider);
-    debugLog('Slash command /gif enabled');
-  }
+  await watchSettings(applySettings);
 
   const existingToolbars = select.all(TOOLBAR_SELECTOR);
   debugLog('Found existing toolbars:', existingToolbars.length);

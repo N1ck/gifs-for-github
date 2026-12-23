@@ -7,7 +7,10 @@ import { formatGif } from './format-gif.js';
 import { getSettings } from './settings.js';
 
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
+const BANG_GIF_RE = /(?:^|\n)(!(?![![=\s])([^\n]*))$/;
 
+let shortcut;
+let awaitingSearch = false;
 let popup;
 let activeElement;
 let activeMatch;
@@ -18,12 +21,14 @@ let loadGeneration = 0;
 function createPopup() {
   const element = (
     <div class="ghg-slash-popup" tabindex="-1">
+      <button type="button" class="ghg-bang-confirm" />
       <div class="ghg-slash-popup-header">
         <span class="ghg-slash-popup-title">Trending GIFs</span>
       </div>
       <div class="ghg-slash-popup-results" />
     </div>
   );
+  element.querySelector('.ghg-bang-confirm').addEventListener('click', confirmSearch);
   document.body.append(element);
   return element;
 }
@@ -45,11 +50,13 @@ function positionPopup(element) {
   const spaceAbove = Math.max(0, rect.top - gap * 2);
   const spaceBelow = Math.max(0, viewportHeight - rect.bottom - gap * 2);
   const availableHeight = Math.max(spaceAbove, spaceBelow);
-  const height = Math.min(
-    360,
-    Math.max(0, viewportHeight - gap * 2),
-    availableHeight >= 160 ? availableHeight : 360,
-  );
+  const height = awaitingSearch ?
+    44 :
+      Math.min(
+        360,
+        Math.max(0, viewportHeight - gap * 2),
+        availableHeight >= 160 ? availableHeight : 360,
+      );
   const width = Math.max(0, Math.min(rect.width, 480, viewportWidth - gap * 2));
   const top = spaceAbove >= height ? rect.top - height - gap : rect.bottom + gap;
 
@@ -212,9 +219,40 @@ const debouncedLoadGifs = debounce(
   { wait: 400 },
 );
 
+function confirmSearch(event) {
+  if (!event.isTrusted || !awaitingSearch) {
+    return;
+  }
+
+  activeElement.focus({ preventScroll: true });
+  show(activeElement, activeMatch.query);
+}
+
+function offerSearch(element, query) {
+  // A leading ! can also be code. Keep the line local until the user asks to search.
+  const panel = getPopup();
+  awaitingSearch = true;
+  loadGeneration++;
+  destroyMasonry();
+  panel.style.display = 'flex';
+  positionPopup(element);
+  panel.querySelector('.ghg-slash-popup-header').hidden = true;
+  const results = panel.querySelector('.ghg-slash-popup-results');
+  results.replaceChildren();
+  results.hidden = true;
+  const button = panel.querySelector('.ghg-bang-confirm');
+  button.hidden = false;
+  button.textContent = query ? `↓ Search GIFs for “${query}”` : '↓ Show trending GIFs';
+  addScrollListeners();
+}
+
 function show(element, query) {
+  awaitingSearch = false;
   const popupElement = getPopup();
   positionPopup(element);
+  popupElement.querySelector('.ghg-bang-confirm').hidden = true;
+  popupElement.querySelector('.ghg-slash-popup-header').hidden = false;
+  popupElement.querySelector('.ghg-slash-popup-results').hidden = false;
   popupElement.style.display = 'flex';
 
   const title = popupElement.querySelector('.ghg-slash-popup-title');
@@ -226,6 +264,7 @@ function show(element, query) {
 }
 
 function hide() {
+  awaitingSearch = false;
   debouncedLoadGifs.cancel();
   loadGeneration++;
 
@@ -268,12 +307,25 @@ function removeScrollListeners() {
   globalThis.removeEventListener('resize', handleScrollReposition);
 }
 
-function detectSlashGif(element) {
+function matchShortcut(text) {
+  if (shortcut === 'slash') {
+    return text.match(SLASH_GIF_RE);
+  }
+  if (shortcut !== 'bang') {
+    return;
+  }
+  const match = text.match(BANG_GIF_RE);
+  if (match && (text.match(/^ {0,3}(?:`{3,}|~{3,})/gm)?.length ?? 0) % 2 === 0) {
+    return match;
+  }
+}
+
+function detectShortcut(element) {
   if (element.tagName === 'TEXTAREA') {
     const value = element.value;
     const cursor = element.selectionStart;
     const textUpToCursor = value.slice(0, cursor);
-    const match = textUpToCursor.match(SLASH_GIF_RE);
+    const match = matchShortcut(textUpToCursor);
     if (!match) {
       return;
     }
@@ -297,7 +349,7 @@ function detectSlashGif(element) {
 
   const text = node.textContent;
   const offset = range.startOffset;
-  const match = text.slice(0, offset).match(SLASH_GIF_RE);
+  const match = matchShortcut(text.slice(0, offset));
   if (!match) {
     return;
   }
@@ -322,7 +374,13 @@ function handleInput(event) {
     return;
   }
 
-  const match = detectSlashGif(element);
+  const match = detectShortcut(element);
+  if (match && shortcut === 'bang') {
+    activeElement = element;
+    activeMatch = match;
+    offerSearch(element, match.query);
+    return;
+  }
 
   if (match) {
     if (activeElement !== element) {
@@ -374,6 +432,17 @@ function handleKeydown(event) {
     return;
   }
 
+  if (awaitingSearch) {
+    if (event.key === 'ArrowDown' && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      confirmSearch(event);
+    } else if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+      hide();
+    }
+    return;
+  }
+
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
     return;
   }
@@ -398,10 +467,17 @@ function handleClickOutside(event) {
   }
 }
 
-export function initSlashCommand(gifProvider) {
+export function configureShortcut(gifProvider, mode) {
+  if (shortcut === mode && provider === gifProvider) {
+    return;
+  }
+
+  hide();
   provider = gifProvider;
-  document.addEventListener('input', handleInput, true);
-  document.addEventListener('keydown', handleKeydown, true);
-  document.addEventListener('focusin', handleFocus, true);
-  document.addEventListener('mousedown', handleClickOutside, true);
+  shortcut = mode;
+  const listen = mode === 'off' ? 'removeEventListener' : 'addEventListener';
+  document[listen]('input', handleInput, true);
+  document[listen]('keydown', handleKeydown, true);
+  document[listen]('focusin', handleFocus, true);
+  document[listen]('mousedown', handleClickOutside, true);
 }

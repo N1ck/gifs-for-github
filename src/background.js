@@ -1,18 +1,10 @@
 import addPermissionToggle from 'webext-permission-toggle';
 import browser from 'webextension-polyfill';
+import { getSettings } from './lib/settings.js';
 // Required: automatically injects content scripts into domains granted via webext-permission-toggle
 import 'webext-dynamic-content-scripts';
 
 const isManifestV2 = browser.runtime.getManifest().manifest_version === 2;
-
-// Default settings
-const defaultSettings = {
-  useCollapsibleGifs: false,
-};
-
-async function getSettings() {
-  return browser.storage.sync.get(defaultSettings);
-}
 
 // Initialize context menu
 async function initContextMenu() {
@@ -42,3 +34,19 @@ if (isManifestV2) {
   // Chrome keeps menu items across service worker restarts.
   browser.runtime.onInstalled.addListener(initContextMenu);
 }
+
+const action = isManifestV2 ? browser.browserAction : browser.action;
+action.onClicked.addListener(() => browser.runtime.openOptionsPage());
+browser.runtime.onMessage.addListener((message) => {
+  if (message?.type === 'openGifSettings') {
+    return browser.runtime.openOptionsPage();
+  }
+});
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync' && changes.useCollapsibleGifs) {
+    browser.contextMenus.update('toggle-collapsible-gifs', {
+      checked: Boolean(changes.useCollapsibleGifs.newValue),
+    });
+  }
+});

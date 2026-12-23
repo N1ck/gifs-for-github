@@ -93,9 +93,21 @@ async function setup(page, markup, settings = {}) {
     ${markup}
   `);
   await page.evaluate((settings) => {
-    globalThis.browser = { storage: { sync: {
-      get: async defaults => ({ ...defaults, giphyApiKey: 'test-key', ...settings }),
-    } } };
+    const stored = { giphyApiKey: 'test-key', klipyCustomerId: 'test-id', ...settings };
+    const listeners = [];
+    globalThis.browser = { storage: {
+      sync: {
+        get: async defaults => ({ ...defaults, ...stored }),
+        set: async (values) => {
+          Object.assign(stored, values);
+          const changes = Object.fromEntries(Object.entries(values).map(([key, newValue]) => [key, { newValue }]));
+          for (const listener of listeners) {
+            listener(changes, 'sync');
+          }
+        },
+      },
+      onChanged: { addListener: listener => listeners.push(listener) },
+    } };
     globalThis.fetch = async (url) => {
       const query = new URL(url).searchParams.get('q') || 'trending';
       return { status: 200, json: async () => ({ data: [{ images: {
@@ -285,6 +297,70 @@ test('collapsible GIFs keep the configured GIF width', async ({ page }) => {
   await page.locator('summary').click();
   await page.locator('.ghg-gif-selection').click();
   await expect(page.locator('textarea')).toHaveValue('<details open>\n  <summary><i>GIF</i></summary>\n  <img src="https://example.invalid/trending.gif" width="300"/>\n</details>');
+});
+
+test('the picker cog requests extension settings without changing the draft', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    globalThis.messages = [];
+    globalThis.browser.runtime = { sendMessage: message => globalThis.messages.push(message) };
+  });
+  const editor = page.locator('textarea');
+  await editor.fill('Keep this draft');
+  await page.locator('.ghg-trigger summary').click();
+  const cog = page.getByRole('button', { name: 'GIF settings' });
+  await expect(cog).toHaveAttribute('type', 'button');
+  await cog.click();
+  expect(await page.evaluate(() => globalThis.messages)).toEqual([{ type: 'openGifSettings' }]);
+  await expect(editor).toHaveValue('Keep this draft');
+});
+
+test('switching provider drops pending results and never forwards the old query', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGiphy = globalThis.fetch;
+    globalThis.klipyQueries = [];
+    globalThis.fetch = async (url) => {
+      const { hostname, searchParams } = new URL(url);
+      if (hostname === 'api.klipy.com') {
+        globalThis.klipyQueries.push(searchParams.get('q') ?? 'trending');
+        const gif = { size: 1, width: 145, height: 90, url: 'https://example.invalid/klipy.gif' };
+        return { json: async () => ({ data: { data: [{ file: { hd: { gif }, sm: { gif } } }] } }) };
+      }
+      if (searchParams.has('q')) {
+        await new Promise(resolve => globalThis.releaseSearch = resolve);
+      }
+      return fetchGiphy(url);
+    };
+  });
+  await page.locator('summary').click();
+  const input = page.locator('.ghg-search-input');
+  await input.pressSequentially('cats');
+  await page.waitForFunction(() => globalThis.releaseSearch !== undefined);
+  await page.evaluate(() => globalThis.browser.storage.sync.set({ gifProvider: 'KLIPY' }));
+  await expect(input).toHaveAttribute('placeholder', 'Search KLIPY');
+  await expect(input).toHaveValue('');
+  const result = page.locator('.ghg-gif-selection');
+  await expect(result).toHaveAttribute('data-full-size-url', 'https://example.invalid/klipy.gif');
+  await page.evaluate(() => globalThis.releaseSearch());
+  await expect(result).toHaveAttribute('data-full-size-url', 'https://example.invalid/klipy.gif');
+  expect(await page.evaluate(() => globalThis.klipyQueries)).toEqual(['trending']);
+  await page.evaluate(() => globalThis.browser.storage.sync.set({ gifProvider: 'GIPHY' }));
+  await expect(result).toHaveAttribute('data-full-size-url', 'https://example.invalid/trending.gif');
+});
+
+test('changing inline search leaves an open toolbar search alone', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.locator('summary').click();
+  const input = page.locator('.ghg-search-input');
+  await input.pressSequentially('cats');
+  const result = page.locator('.ghg-gif-selection');
+  await expect(result).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
+  await page.evaluate(() => globalThis.browser.storage.sync.set({ enableSlashCommand: true }));
+  await page.locator('textarea').fill('/gif dogs');
+  await expect(page.locator('.ghg-slash-popup img')).toBeVisible();
+  await expect(input).toHaveValue('cats');
+  await expect(result.first()).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
 });
 
 test('scrolling fetches one extra page and a new query starts again at page one', async ({ page }) => {

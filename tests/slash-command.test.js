@@ -42,7 +42,7 @@ async function setup(page, settings = {}) {
             Promise.resolve(value);
       },
       set: async values => Object.assign(stored, values),
-    } } };
+    }, onChanged: { addListener() {} } } };
     globalThis.fetch = url => new Promise((resolve, reject) => {
       globalThis.requests.push({ query: new URL(url).searchParams.get('q'), resolve, reject });
     });
@@ -237,4 +237,70 @@ test('slash command insertion applies the configured GIF width', async ({ page }
   await openSearch(page);
   await page.locator(images).first().click();
   await expect(page.locator('#a')).toHaveValue('<img src="https://example.invalid/0-0.gif" width="300"/>');
+});
+
+test('bang search waits for confirmation and leaves other shortcuts alone', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('!isReady');
+  await page.clock.runFor(1000);
+  await expect(page.locator('.ghg-bang-confirm')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await editor.fill('Before\n!cats');
+  await page.clock.runFor(1000);
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  await page.keyboard.press('ArrowDown');
+  await resolveSearch(page);
+  expect(await page.evaluate(() => globalThis.requests[0].query)).toBe('cats');
+  await page.locator(images).first().click();
+  await expect(editor).toHaveValue('Before\n<img src="https://example.invalid/0-0.gif"/>');
+});
+
+test('the existing slash preference never opts into bang search', async ({ page }) => {
+  await setup(page);
+  await page.locator('#a').fill('!cats');
+  await expect(page.locator(popup)).toBeHidden();
+  await openSearch(page);
+});
+
+for (const text of ['/gif cats', 'hi!cats', '![alt](url)', '!!value', '~~~js\n!flag']) {
+  test(`bang mode ignores ${JSON.stringify(text)}`, async ({ page }) => {
+    await setup(page, { inlineSearch: 'bang' });
+    await page.locator('#a').fill(text);
+    await expect(page.locator(popup)).toBeHidden();
+    expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  });
+}
+
+test('clicking the ! prompt keeps keyboard selection in the same editor', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('!cats');
+  await page.locator('.ghg-bang-confirm').click();
+  await resolveSearch(page);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(editor).toHaveValue('<img src="https://example.invalid/0-0.gif"/>');
+});
+
+test('moving the caret dismisses the ! prompt without sending a search', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  await page.locator('#a').fill('!isReady');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(popup)).toBeHidden();
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+});
+
+test('a changed ! query needs a fresh confirmation and ignores late results', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('!cats');
+  await page.keyboard.press('ArrowDown');
+  await editor.fill('!dogs');
+  await resolveSearch(page);
+  await expect(page.locator(images)).toHaveCount(0);
+  await expect(page.locator('.ghg-bang-confirm')).toContainText('dogs');
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(1);
 });

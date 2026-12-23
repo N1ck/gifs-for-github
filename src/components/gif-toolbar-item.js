@@ -17,8 +17,14 @@ export default (
       }}
       role="menu"
     >
-      <div class="select-menu-header d-flex">
+      <div class="select-menu-header d-flex ghg-picker-header">
         <span class="select-menu-title flex-auto">Select a GIF</span>
+        <button type="button" class="ghg-settings" aria-label="GIF settings" title="GIF settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M10 2h4l.6 2.5 1.7.7 2.2-1.3 2.6 2.7-1.3 2.2.7 1.6L23 11v3l-2.5.6-.7 1.6 1.3 2.2-2.6 2.7-2.2-1.3-1.7.7L14 23h-4l-.6-2.5-1.7-.7-2.2 1.3-2.6-2.7 1.3-2.2-.7-1.6L1 14v-3l2.5-.6.7-1.6-1.3-2.2 2.6-2.7 2.2 1.3 1.7-.7Z" />
+            <circle cx="12" cy="12.5" r="3.5" />
+          </svg>
+        </button>
       </div>
       <tab-list>
         <div class="select-menu-filters">

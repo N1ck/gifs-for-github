@@ -154,3 +154,46 @@
   outline: 2px solid var(--borderColor-accent, #0969da);
   outline-offset: -2px;
 }
+
+.ghg-modal .ghg-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px 3px 12px;
+}
+
+.ghg-settings {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  color: var(--fgColor-muted, #656d76);
+  background: transparent;
+  cursor: pointer;
+}
+
+.ghg-settings:hover,
+.ghg-settings:focus-visible {
+  background: var(--bgColor-neutral-muted, rgb(128 128 128 / 16%));
+  color: var(--fgColor-default, currentColor);
+}
+
+.ghg-bang-confirm {
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--fgColor-default, #24292f);
+  background: var(--bgColor-default, #fff);
+  text-align: left;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghg-slash-popup [hidden] {
+  display: none !important;
+}
