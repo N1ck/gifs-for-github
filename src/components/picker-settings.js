@@ -77,10 +77,26 @@ export function bindPickerSettings(button) {
       <div id="preferences" />,
       provider,
     );
-    const { render } = bindPreferences(root);
+    const { render, finishSaving } = bindPreferences(root);
     renderers.set(panel, render);
     render(preferences);
-    back.addEventListener('click', close);
+
+    let returning = false;
+    async function returnToSearch() {
+      if (returning) {
+        return;
+      }
+      returning = true;
+      // Moving focus commits any width edit before we wait for storage.
+      back.focus({ preventScroll: true });
+      const success = await finishSaving();
+      returning = false;
+      if (success && panel === root.host && root.activeElement === back) {
+        close();
+      }
+    }
+
+    back.addEventListener('click', returnToSearch);
     provider.addEventListener('click', (event) => {
       if (event.isTrusted) {
         browser.runtime.sendMessage({ type: 'openGifSettings' });
@@ -91,7 +107,7 @@ export function bindPickerSettings(button) {
       event.stopPropagation();
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
-        close();
+        returnToSearch();
       }
     });
     header.inert = true;

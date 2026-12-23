@@ -88,6 +88,7 @@ function resetGifModals() {
 function bindPicker(button) {
   const input = button.querySelector('.ghg-search-input');
   const results = button.querySelector('.ghg-gif-results');
+  const indicator = LoadingIndicator.cloneNode(true);
   let generation = 0;
   let page = 0;
   let hasMore = false;
@@ -95,14 +96,20 @@ function bindPicker(button) {
   let loading = false;
   let provider = gifProvider;
 
-  function clearResults() {
+  function showLoading() {
+    if (!results.contains(indicator)) {
+      results.replaceChildren(indicator);
+    }
+  }
+
+  function resetSearch() {
     generation++;
     loading = false;
     page = 0;
     hasMore = false;
     layout?.destroy();
     layout = undefined;
-    results.replaceChildren();
+    showLoading();
   }
 
   async function load(nextPage) {
@@ -114,7 +121,7 @@ function bindPicker(button) {
     loading = true;
     hasMore = false;
     if (nextPage === 1) {
-      results.replaceChildren(LoadingIndicator.cloneNode(true));
+      showLoading();
     }
 
     try {
@@ -178,7 +185,7 @@ function bindPicker(button) {
   }, { wait: 250 });
 
   input.addEventListener('input', () => {
-    clearResults();
+    resetSearch();
     search();
   });
   input.addEventListener('keydown', (event) => {
@@ -214,7 +221,7 @@ function bindPicker(button) {
     search.cancel();
     loadMore.cancel();
     provider = gifProvider;
-    clearResults();
+    resetSearch();
     input.value = '';
     updateProviderLabel(input);
     if (button.open) {

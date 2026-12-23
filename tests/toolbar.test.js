@@ -422,6 +422,82 @@ test('a rejected save stays in the picker and restores the previous setting', as
   await expect(page.locator('textarea')).toHaveValue('');
 });
 
+for (const action of ['Back', 'Escape']) {
+  test(`${action} waits for a pending width save and shows failures before leaving settings`, async ({ page }) => {
+    await setup(page, modernEditor('issue'), { gifWidth: '300' });
+    await page.locator('summary').click();
+    await page.locator('.ghg-settings').click();
+    await page.evaluate(() => {
+      globalThis.browser.storage.sync.set = () => new Promise((resolve, reject) => {
+        globalThis.failSave = () => reject(new Error('Storage unavailable'));
+      });
+    });
+    const width = page.getByLabel('Width');
+    await width.fill('240');
+    const back = page.getByRole('button', { name: 'Back to GIFs' });
+    if (action === 'Back') {
+      await back.click();
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await page.waitForFunction(() => Boolean(globalThis.failSave));
+    expect(await width.isVisible()).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => globalThis.failSave());
+    await expect(page.getByRole('status')).toContainText('Could not save');
+    await expect(width).toHaveValue('300');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ghg-search-input')).toBeFocused();
+  });
+}
+
+test('a successful toggle does not hide a failed width save when returning to the GIFs', async ({ page }) => {
+  await setup(page, modernEditor('issue'), { gifWidth: '300' });
+  await page.locator('summary').click();
+  await page.locator('.ghg-settings').click();
+  await page.evaluate(() => {
+    const { sync } = globalThis.browser.storage;
+    const set = sync.set;
+    sync.set = (values) => {
+      if (!('gifWidth' in values)) {
+        return set(values);
+      }
+      return new Promise((resolve, reject) => {
+        globalThis.failWidth = () => reject(new Error('Storage unavailable'));
+      });
+    };
+  });
+  await page.getByLabel('Width').fill('240');
+  await page.getByRole('switch').check();
+  await page.getByRole('button', { name: 'Back to GIFs' }).click();
+  await page.evaluate(() => globalThis.failWidth());
+  await expect(page.getByRole('status')).toContainText('Could not save');
+  await expect(page.getByLabel('Width')).toHaveValue('300');
+  await expect(page.getByRole('switch')).toBeChecked();
+});
+
+test('typing replaces stale GIFs with a loading indicator during the debounce', async ({ page }) => {
+  await page.clock.install();
+  await setup(page, modernEditor('issue'));
+  await page.locator('summary').click();
+  const gif = page.locator('.ghg-gif-selection');
+  await expect(gif).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  const input = page.locator('.ghg-search-input');
+  await input.fill('cat');
+  await expect(gif).toHaveCount(0);
+  const loading = page.getByRole('status', { name: 'Loading GIFs' });
+  expect(await loading.isVisible()).toBe(true);
+  await page.clock.runFor(200);
+  await input.fill('cats');
+  await page.clock.runFor(300);
+  await expect(loading).toBeVisible();
+  await page.clock.runFor(100);
+  await expect(gif).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
+  await expect(loading).toHaveCount(0);
+});
+
 test('switching provider drops pending results and never forwards the old query', async ({ page }) => {
   await setup(page, modernEditor('issue'));
   await page.evaluate(() => {

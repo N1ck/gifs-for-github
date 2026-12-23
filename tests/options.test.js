@@ -119,6 +119,22 @@ test('saving a GIF width with Enter keeps keyboard focus in the field', async ({
   expect(await page.evaluate(() => globalThis.writes)).toEqual([{ gifWidth: '275' }]);
 });
 
+test('editing the first digit keeps the rest of the width until commit', async ({ page }) => {
+  await openOptions(page, { gifWidth: '300' });
+  const width = page.locator('#gif-width');
+  await width.focus();
+  await width.evaluate(field => field.setSelectionRange(1, 1));
+  await width.press('Backspace');
+  await expect(width).toHaveValue('00');
+  await page.keyboard.type('2');
+  await width.press('Enter');
+  await expect(width).toHaveValue('200');
+  await width.fill('000');
+  await width.press('Tab');
+  await expect(width).toHaveValue('');
+  expect(await page.evaluate(() => globalThis.writes)).toEqual([{ gifWidth: '200' }, { gifWidth: '' }]);
+});
+
 test('clearing a key after saving with Enter in the same field restores KLIPY', async ({ page }) => {
   await openOptions(page, { gifProvider: 'GIPHY' });
   await page.locator('summary').click();
