@@ -286,3 +286,26 @@ test('collapsible GIFs keep the configured GIF width', async ({ page }) => {
   await page.locator('.ghg-gif-selection').click();
   await expect(page.locator('textarea')).toHaveValue('<details open>\n  <summary><i>GIF</i></summary>\n  <img src="https://example.invalid/trending.gif" width="300"/>\n</details>');
 });
+
+test('scrolling fetches one extra page and a new query starts again at page one', async ({ page }) => {
+  await setup(page, modernEditor('issue'));
+  await page.evaluate(() => {
+    const fetchGiphy = globalThis.fetch;
+    globalThis.offsets = [];
+    globalThis.fetch = async (url) => {
+      globalThis.offsets.push(new URL(url).searchParams.get('offset'));
+      const response = await fetchGiphy(url);
+      const { data } = await response.json();
+      return { json: async () => ({ data: Array.from({ length: 24 }, () => data[0]) }) };
+    };
+  });
+  await page.locator('summary').click();
+  const images = page.locator('.ghg-gif-selection');
+  await expect(images).toHaveCount(24);
+  await page.locator('.ghg-gif-results').evaluate(element => element.scrollTop = element.scrollHeight);
+  await expect(images).toHaveCount(48);
+  await page.locator('.ghg-search-input').fill('cats');
+  await expect(images).toHaveCount(24);
+  await expect(images.first()).toHaveAttribute('data-full-size-url', 'https://example.invalid/cats.gif');
+  expect(await page.evaluate(() => globalThis.offsets)).toEqual(['0', '50', '0']);
+});

@@ -1,6 +1,5 @@
 import debounce from 'debounce-fn';
 import Masonry from 'masonry-layout';
-import onetime from 'onetime';
 import select from 'select-dom';
 import { insert } from 'text-field-edit';
 import GifToolbarItem from './components/gif-toolbar-item.js';
@@ -19,6 +18,7 @@ import './style.css';
 /* global DEBUG */
 
 let gifProvider = new Klipy();
+const resetPicker = new WeakMap();
 
 /** Textareas and React comment fields across old and new GitHub UIs. */
 const TEXTAREA_SELECTORS = [
@@ -68,6 +68,12 @@ function getToolbarAppendTarget(toolbar) {
   return toolbar;
 }
 
+function updateProviderLabel(input) {
+  const isKlipy = gifProvider instanceof Klipy;
+  input.placeholder = isKlipy ? 'Search KLIPY' : 'Search for a GIF…';
+  input.setAttribute('aria-label', isKlipy ? 'Search KLIPY' : 'Search for a GIF');
+}
+
 async function initProvider() {
   const key = await getSetting('giphyApiKey');
   if (key) {
@@ -84,82 +90,132 @@ function debugLog(...messages) {
   }
 }
 
-/**
- * Responds to the GIF modal being opened or closed.
- */
-async function watchGifModals(element) {
-  if (!element) {
-    return;
+function resetGifModals() {
+  for (const button of select.all('.ghg-trigger')) {
+    resetPicker.get(button)?.();
+  }
+}
+
+// Each toolbar owns its pending search and pagination, even when a second editor opens.
+function bindPicker(button) {
+  const input = button.querySelector('.ghg-search-input');
+  const results = button.querySelector('.ghg-gif-results');
+  let generation = 0;
+  let page = 0;
+  let hasMore = false;
+  let layout;
+
+  function clearResults() {
+    generation++;
+    page = 0;
+    hasMore = false;
+    layout?.destroy();
+    layout = undefined;
+    results.replaceChildren();
   }
 
-  const parent = element.closest('.ghg-has-gif-field');
-  if (!parent) {
-    return;
-  }
-
-  const resultsContainer = select('.ghg-gif-results', parent);
-  const searchInput = select('.ghg-search-input', parent);
-
-  if (!resultsContainer || !searchInput) {
-    return;
-  }
-
-  const initInfiniteScroll = onetime(
-    bindInfiniteScroll.bind(this, resultsContainer),
-  );
-
-  // Bind the scroll event to the results container
-  initInfiniteScroll();
-
-  // If the modal has been opened and there is no search term,
-  // and no search results, load the trending gifs
-  if (
-    searchInput.value === '' &&
-    resultsContainer.dataset.hasResults === 'false'
-  ) {
-    // Set the loading state
-    resultsContainer.innerHTML = '';
-    resultsContainer.append(LoadingIndicator.cloneNode(true));
+  async function load(nextPage) {
+    const request = ++generation;
+    const query = input.value;
+    hasMore = false;
+    if (nextPage === 1) {
+      results.replaceChildren(LoadingIndicator.cloneNode(true));
+    }
 
     try {
-      // Fetch the trending gifs
-      resultsContainer.dataset.page = 1;
-      const gifs = await gifProvider.getTrending();
+      const gifs = await (query ?
+          gifProvider.search(query, nextPage) :
+          gifProvider.getTrending(nextPage));
 
-      // Clear the loading indicator
-      resultsContainer.innerHTML = '';
-
-      // Add the gifs to the results container
-      if (gifs && gifs.length > 0) {
-        appendResults(resultsContainer, gifs);
-      } else {
-        showNoResultsFound(resultsContainer);
+      if (request !== generation) {
+        return;
       }
-    } catch {
-      resultsContainer.innerHTML = '<div class="ghg-error">Error loading GIFs. Please try again.</div>';
-    }
-  } else {
-    // Initialize masonry layout for existing results
-    setTimeout(
-      () => {
-        try {
-          // Store masonry instance to satisfy linter (no side effects)
-          const masonryLayout = new Masonry(resultsContainer, {
-            itemSelector: '.ghg-gif-results div',
-            columnWidth: 145,
-            gutter: 10,
-            transitionDuration: '0.2s',
-          });
-          // Keep reference to prevent garbage collection
-          resultsContainer.masonryLayout = masonryLayout;
-        } catch {
-          // Silently fail if masonry initialization fails
-          // This is not critical to the functionality
+
+      if (nextPage === 1) {
+        results.replaceChildren();
+      }
+      if (!gifs?.length) {
+        if (nextPage === 1) {
+          showError(results, 'No GIFs found.');
         }
-      },
-      10,
-    );
+        return;
+      }
+
+      const items = gifs.map(gif => getFormattedGif(gif));
+      results.append(...items);
+      if (layout) {
+        layout.appended(items);
+      } else {
+        layout = new Masonry(results, {
+          itemSelector: '.ghg-gif-results div',
+          columnWidth: 145,
+          gutter: 10,
+          transitionDuration: '0.2s',
+        });
+      }
+      page = nextPage;
+      hasMore = true;
+    } catch (error) {
+      if (request !== generation) {
+        return;
+      }
+      if (nextPage > 1) {
+        hasMore = true;
+        return;
+      }
+
+      results.replaceChildren();
+      showError(results, error instanceof InvalidApiKeyError ?
+        'Your GIPHY API key appears to be invalid. Check the extension settings.' :
+        'Something went wrong. Please try again.');
+    }
   }
+
+  const search = debounce(() => load(1), { wait: 400 });
+  const loadMore = debounce(() => {
+    if (button.open && hasMore && results.scrollTop + results.clientHeight + 100 >= results.scrollHeight) {
+      load(page + 1);
+    }
+  }, { wait: 250 });
+
+  input.addEventListener('input', () => {
+    clearResults();
+    search();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+    }
+  });
+  results.addEventListener('scroll', loadMore);
+  results.addEventListener('click', (event) => {
+    if (event.target.matches('.ghg-gif-selection')) {
+      selectGif(event);
+    }
+  });
+  button.addEventListener('toggle', () => {
+    if (!button.open) {
+      return;
+    }
+    if (layout) {
+      layout.layout();
+    } else if (!results.hasChildNodes()) {
+      search.cancel();
+      load(1);
+    }
+  });
+
+  updateProviderLabel(input);
+  resetPicker.set(button, () => {
+    search.cancel();
+    loadMore.cancel();
+    clearResults();
+    input.value = '';
+    updateProviderLabel(input);
+    if (button.open) {
+      load(1);
+    }
+  });
 }
 
 /**
@@ -205,14 +261,7 @@ function addToolbarButton(toolbar) {
   // Create the GIF button
   const button = GifToolbarItem.cloneNode(true);
 
-  // Update the search placeholder to reflect the active provider
-  const providerSearchInput = button.querySelector('.ghg-search-input');
-  if (providerSearchInput) {
-    const isKlipy = !(gifProvider instanceof Giphy);
-    providerSearchInput.placeholder = isKlipy ? 'Search KLIPY' : 'Search for a GIF…';
-    providerSearchInput.setAttribute('aria-label', isKlipy ? 'Search KLIPY' : 'Search for a GIF');
-  }
-
+  bindPicker(button);
   // Fix space key handling in the input field
   button.addEventListener(
     'keydown',
@@ -223,25 +272,6 @@ function addToolbarButton(toolbar) {
     },
     { capture: true },
   );
-
-  // Add direct event listeners right after creating the button
-  const summaryElement = button.querySelector('summary');
-  if (summaryElement) {
-    summaryElement.addEventListener('click', () => {
-      watchGifModals(button);
-    });
-  }
-
-  const searchInput = button.querySelector('.ghg-search-input');
-  if (searchInput) {
-    searchInput.addEventListener('keydown', debounce((event) => {
-      performSearch(event);
-    }, { wait: 400 }));
-
-    searchInput.addEventListener('keypress', (event) => {
-      preventFormSubmitOnEnter(event);
-    });
-  }
 
   button.setAttribute('data-targets', 'action-bar.items');
   button.classList.add('my-auto', 'flex-shrink-0');
@@ -278,9 +308,6 @@ function addToolbarButton(toolbar) {
   if (reviewChangesList) {
     reviewChangesList.classList.add('ghg-in-review-changes-list');
   }
-
-  // Reset any existing GIF search state
-  resetGifModals();
 }
 
 /**
@@ -322,71 +349,6 @@ if (document.readyState === 'loading') {
 }
 
 /**
- * Resets GIF modals by clearing the search input field, any
- * results, and all data attributes.
- */
-function resetGifModals() {
-  for (const ghgModal of select.all('.ghg-modal')) {
-    const resultContainer = select('.ghg-gif-results', ghgModal);
-    const searchInput = select('.ghg-search-input', ghgModal);
-    searchInput.value = '';
-    resultContainer.innerHTML = '';
-    resultContainer.dataset.page = 1;
-    resultContainer.dataset.searchQuery = '';
-    resultContainer.dataset.hasResults = false;
-  }
-}
-
-/**
- * Perform a search and append the results
- * to the modal.
- */
-async function performSearch(event) {
-  event.preventDefault();
-  const searchQuery = event.target.value;
-  const parent = event.target.closest('.ghg-has-gif-field');
-
-  const resultsContainer = select('.ghg-gif-results', parent);
-
-  if (!resultsContainer) {
-    return;
-  }
-
-  resultsContainer.dataset.page = 1;
-  resultsContainer.dataset.searchQuery = searchQuery;
-
-  // Show a loading indicator
-  resultsContainer.append(<div>{LoadingIndicator}</div>);
-
-  // If there is no search query, get the trending gifs
-  let gifs;
-  try {
-    gifs = await (searchQuery === '' ?
-        gifProvider.getTrending() :
-        gifProvider.search(searchQuery));
-  } catch (error) {
-    resultsContainer.innerHTML = '';
-    if (error instanceof InvalidApiKeyError) {
-      showError(resultsContainer, 'Your GIPHY API key appears to be invalid. Check the extension settings.');
-    } else {
-      showError(resultsContainer, 'Something went wrong. Please try again.');
-    }
-
-    return;
-  }
-
-  // Clear any previous results
-  resultsContainer.innerHTML = '';
-
-  // Add the GIFs to the results container
-  if (gifs && gifs.length > 0) {
-    appendResults(resultsContainer, gifs);
-  } else {
-    showNoResultsFound(resultsContainer);
-  }
-}
-
-/**
  * Returns a GIF in the format required to display in the modal search results.
  */
 function getFormattedGif(gif) {
@@ -412,53 +374,10 @@ function getFormattedGif(gif) {
   );
 }
 
-function showNoResultsFound(resultsContainer) {
-  resultsContainer.append(
-    <div class="ghg-no-results-found">No GIFs found.</div>,
-  );
-}
-
 function showError(resultsContainer, message) {
   resultsContainer.append(
     <div class="ghg-no-results-found">{message}</div>,
   );
-}
-
-/**
- * Appends a collection of GIFs to the provided result container.
- */
-function appendResults(resultsContainer, gifs) {
-  resultsContainer.dataset.hasResults = true;
-
-  const gifsToAdd = [];
-
-  for (const gif of gifs) {
-    const img = getFormattedGif(gif);
-    gifsToAdd.push(img);
-    resultsContainer.append(img);
-
-    // Add direct event listener to the GIF element
-    const gifSelection = img.querySelector('.ghg-gif-selection');
-    if (gifSelection) {
-      gifSelection.addEventListener('click', (event) => {
-        selectGif(event);
-      });
-    }
-  }
-
-  setTimeout(() => {
-    // eslint-disable-next-line no-new
-    new Masonry(
-      resultsContainer,
-      {
-        itemSelector: '.ghg-gif-results div',
-        columnWidth: 145,
-        gutter: 10,
-        transitionDuration: '0.2s',
-      },
-      10,
-    );
-  });
 }
 
 /**
@@ -510,75 +429,4 @@ async function selectGif(event) {
   insertText(textArea, gifSnippet);
 }
 
-/**
- * Prevents the outer form from submitting when enter is pressed in the GIF search
- * input.
- */
-function preventFormSubmitOnEnter(event) {
-  if (event.keyCode === 13) {
-    event.preventDefault();
-    return false;
-  }
-}
-
-function bindInfiniteScroll(resultsContainer) {
-  if (!resultsContainer) {
-    debugLog('No results container provided to bindInfiniteScroll');
-    return;
-  }
-
-  try {
-    resultsContainer.addEventListener('scroll', handleInfiniteScroll);
-  } catch (error) {
-    console.error('Error binding infinite scroll:', error);
-  }
-}
-
-function handleInfiniteScroll(event) {
-  if (!event || !event.target) {
-    debugLog('Invalid scroll event:', event);
-    return;
-  }
-
-  let searchTimer;
-  const resultsContainer = event.target;
-  const currentScrollPosition = resultsContainer.scrollTop + 395;
-  const INFINITE_SCROLL_PX_OFFSET = 100;
-
-  if (
-    currentScrollPosition + INFINITE_SCROLL_PX_OFFSET >
-    Number.parseInt(resultsContainer.style.height || '0', 10)
-  ) {
-    // Start the infinite scroll after the last scroll event
-    clearTimeout(searchTimer);
-
-    searchTimer = setTimeout(async () => {
-      try {
-        const page = Number.parseInt(resultsContainer.dataset.page || '1', 10) + 1;
-        const searchQuery = resultsContainer.dataset.searchQuery;
-
-        resultsContainer.dataset.page = page;
-
-        const gifs = await (searchQuery ?
-            gifProvider.search(searchQuery, page) :
-            gifProvider.getTrending(page));
-
-        if (gifs && gifs.length > 0) {
-          appendResults(resultsContainer, gifs);
-        }
-      } catch (error) {
-        console.error('Error loading more GIFs:', error);
-      }
-    }, 250);
-  }
-}
-
-// Listen for page navigation
-onetime(() => {
-  debugLog('Page navigation detected');
-  init();
-});
-// Handle page transitions
-document.addEventListener('turbo:render', () => {
-  resetGifModals();
-});
+document.addEventListener('turbo:render', resetGifModals);
