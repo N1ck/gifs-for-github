@@ -296,6 +296,26 @@ test('clicking the ! prompt keeps keyboard selection in the same editor', async 
   await expect(editor).toHaveValue('<img src="https://example.invalid/0-0.gif"/>');
 });
 
+test('the toolbar, ! prompt and keyboard hint work after Turbo replaces the page body', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  await page.locator('#a').fill('!cats');
+  await expect(page.locator('.ghg-bang-confirm')).toBeVisible();
+  await page.evaluate(() => {
+    const body = document.createElement('body');
+    body.innerHTML = '<form><markdown-toolbar></markdown-toolbar><textarea class="js-comment-field"></textarea></form>';
+    document.body.replaceWith(body);
+    document.dispatchEvent(new CustomEvent('turbo:render'));
+  });
+  await page.locator('textarea').fill('!dogs');
+  await expect(page.locator('.ghg-bang-confirm')).toContainText('dogs');
+  await expect(page.getByRole('status')).toContainText('Down then Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await resolveSearch(page);
+  expect(await page.evaluate(() => globalThis.requests.map(request => request.query))).toEqual(['dogs']);
+  await expect(page.getByLabel('Insert a GIF')).toHaveCount(1);
+});
+
 test('moving the caret dismisses the ! prompt without sending a search', async ({ page }) => {
   await setup(page, { inlineSearch: 'bang' });
   await page.locator('#a').fill('!isReady');
@@ -303,6 +323,28 @@ test('moving the caret dismisses the ! prompt without sending a search', async (
   await page.keyboard.press('ArrowDown');
   await expect(page.locator(popup)).toBeHidden();
   expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+});
+
+test('moving the caret without typing dismisses a pending ! search', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('first line\n!isReady');
+  await expect(page.locator('.ghg-bang-confirm')).toBeVisible();
+  await editor.evaluate(field => field.setSelectionRange(3, 3));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  await expect(editor).toBeFocused();
+  await expect(page.locator(popup)).toBeHidden();
+});
+
+test('selecting rich text dismisses the ! prompt without a keypress', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#editable');
+  await editor.fill('!cats');
+  await expect(page.locator('.ghg-bang-confirm')).toBeVisible();
+  await editor.evaluate(element => globalThis.getSelection().selectAllChildren(element));
+  await expect(page.locator(popup)).toBeHidden();
 });
 
 test('a changed ! query needs a fresh confirmation and ignores late results', async ({ page }) => {
@@ -337,6 +379,41 @@ test('bang search resumes after a matching or longer closing fence', async ({ pa
   await expect(page.locator('.ghg-bang-confirm')).toContainText('cats');
 });
 
+test('Tab then Enter confirms an inline search mid-draft and preserves both surrounding lines', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('before\n\nafter');
+  await editor.evaluate(field => field.setSelectionRange(7, 7));
+  await page.keyboard.insertText('!cats');
+  const prompt = page.locator('.ghg-bang-confirm');
+  await page.keyboard.press('Tab');
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toContainText('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+  await page.keyboard.press('Enter');
+  await resolveSearch(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(editor).toHaveValue('before\n<img src="https://example.invalid/0-0.gif"/>\nafter');
+});
+
+test('tabbing past a mid-draft prompt continues to the next control without searching', async ({ page }) => {
+  await setup(page, { inlineSearch: 'bang' });
+  const editor = page.locator('#a');
+  await editor.fill('\nafter');
+  await editor.evaluate(field => field.setSelectionRange(0, 0));
+  await page.keyboard.insertText('!cats');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ghg-bang-confirm')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#b')).toBeFocused();
+  await expect(page.locator(popup)).toBeHidden();
+  expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
+});
+
 test('down arrow can move to the following line without sending code', async ({ page }) => {
   await setup(page, { inlineSearch: 'bang' });
   const editor = page.locator('#a');
@@ -361,7 +438,12 @@ test('pressing Escape on the focused search prompt returns to the draft without 
   expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
 });
 
-for (const html of ['<strong>Before</strong>!flag', '<code>!flag</code>', '<div>~~~</div><div>!flag</div>']) {
+for (const html of [
+  '<strong>Before</strong>!flag',
+  '<strong>!cats</strong>!',
+  '<code>!flag</code>',
+  '<div>~~~</div><div>!flag</div>',
+]) {
   test(`bang mode ignores formatted text in ${html}`, async ({ page }) => {
     await setup(page, { inlineSearch: 'bang' });
     await page.locator('#editable').evaluate((element, html) => {
@@ -372,6 +454,25 @@ for (const html of ['<strong>Before</strong>!flag', '<code>!flag</code>', '<div>
       element.dispatchEvent(new InputEvent('input', { bubbles: true }));
     }, html);
     await expect(page.locator(popup)).toBeHidden();
+  });
+}
+
+for (const html of ['<div>!cat</div><div><br></div>', '!cat<br><br>']) {
+  test(`Down can reach a trailing blank line in ${html}`, async ({ page }) => {
+    await setup(page, { inlineSearch: 'bang' });
+    const editor = page.locator('#editable');
+    await editor.evaluate((element, html) => {
+      element.focus();
+      element.innerHTML = html;
+      const node = element.firstChild.firstChild ?? element.firstChild;
+      globalThis.getSelection().collapse(node, node.length);
+    }, html);
+    await page.keyboard.insertText('s');
+    await expect(page.locator('.ghg-bang-confirm')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(editor).toBeFocused();
+    await expect(page.locator(popup)).toBeHidden();
+    expect(await page.evaluate(() => globalThis.requests.length)).toBe(0);
   });
 }
 

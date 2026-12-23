@@ -41,7 +41,7 @@ If the icon is hidden, open your browser’s extensions page.
 Inline search is off by default. Choose `/gif` or `!` in settings, then start a line with your shortcut.
 
 - `/gif kittens` searches as you type.
-- `!kittens` shows a prompt. Click it to search, or press <kbd>↓</kbd> then <kbd>Enter</kbd> at the end of your draft.
+- `!kittens` shows a prompt. Click it to search, or press <kbd>↓</kbd> then <kbd>Enter</kbd> at the end of your draft. If more text follows, use <kbd>Tab</kbd> then <kbd>Enter</kbd>.
 
 Use <kbd>↑</kbd> or <kbd>↓</kbd> to choose a GIF, <kbd>Enter</kbd> to insert it and <kbd>Esc</kbd> to dismiss the search.
 

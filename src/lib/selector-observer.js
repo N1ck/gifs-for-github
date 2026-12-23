@@ -42,7 +42,7 @@ export default function observe(selectors, listener, { signal } = {}) {
       animation: 1ms ${animation};
     }
   `;
-  document.body.prepend(rule);
+  document.head.append(rule);
   signal?.addEventListener('abort', () => {
     rule.remove();
   });

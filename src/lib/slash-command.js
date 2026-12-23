@@ -24,7 +24,7 @@ function createPopup() {
     <div class="ghg-slash-popup" tabindex="-1">
       <button type="button" class="ghg-bang-confirm">
         <span />
-        <kbd>↓ Enter</kbd>
+        <kbd />
       </button>
       <div class="ghg-slash-popup-header">
         <span class="ghg-slash-popup-title">Trending GIFs</span>
@@ -33,13 +33,16 @@ function createPopup() {
     </div>
   );
   element.querySelector('.ghg-bang-confirm').addEventListener('click', confirmSearch);
-  document.body.append(element);
   return element;
 }
 
 function getPopup() {
-  if (!popup) {
-    popup = createPopup();
+  popup ??= createPopup();
+  if (!popup.isConnected) {
+    document.body.append(popup);
+  }
+  if (searchHint && !searchHint.isConnected) {
+    document.body.append(searchHint);
   }
 
   return popup;
@@ -252,8 +255,8 @@ function offerSearch(element, query) {
   const button = panel.querySelector('.ghg-bang-confirm');
   button.hidden = false;
   button.querySelector('span').textContent = query ? `Search GIFs for “${query}”` : 'Show trending GIFs';
-  button.querySelector('kbd').hidden = !activeMatch.atEnd;
-  const hint = activeMatch.atEnd ? 'Press Down then Enter to search for GIFs.' : 'Click the prompt to search for GIFs.';
+  button.querySelector('kbd').textContent = activeMatch.atEnd ? '↓ Enter' : 'Tab Enter';
+  const hint = `Press ${activeMatch.atEnd ? 'Down' : 'Tab'} then Enter to search for GIFs.`;
   if (searchHint.textContent !== hint) {
     searchHint.textContent = hint;
   }
@@ -359,6 +362,16 @@ function matchShortcut(text) {
   }
 }
 
+function atEndOfEditor(element, node, offset) {
+  // Empty blocks and line breaks after the caret still need the Down arrow.
+  for (let current = node; current !== element; current = current.parentNode) {
+    if (current.nextSibling) {
+      return false;
+    }
+  }
+  return offset === node.length;
+}
+
 function detectShortcut(element) {
   if (element.tagName === 'TEXTAREA') {
     const value = element.value;
@@ -402,9 +415,7 @@ function detectShortcut(element) {
       block.before('\n');
     }
     prefix = content.textContent;
-    const after = range.cloneRange();
-    after.setEnd(element, element.childNodes.length);
-    atEnd = !after.toString();
+    atEnd = atEndOfEditor(element, node, offset);
   }
   const match = matchShortcut(prefix);
   if (!match) {
@@ -412,6 +423,10 @@ function detectShortcut(element) {
   }
 
   const fullMatch = match[1];
+  // Insertion replaces text in one node. A match starting in an earlier node has no valid offset here.
+  if (fullMatch.length > offset) {
+    return;
+  }
   const query = (match[2] || '').trim();
   return { start: offset - fullMatch.length, end: offset, query, node, atEnd };
 }
@@ -466,7 +481,23 @@ function handleFocus(event) {
   }
 }
 
+function dismissMovedPrompt() {
+  if (!awaitingSearch || document.activeElement !== activeElement) {
+    return;
+  }
+  const { node, end } = activeMatch;
+  const selection = globalThis.getSelection();
+  const atPrompt = node ?
+    selection.isCollapsed && selection.anchorNode === node && selection.anchorOffset === end :
+    activeElement.selectionStart === end && activeElement.selectionEnd === end;
+  if (!atPrompt) {
+    hide();
+  }
+}
+
 function handleKeydown(event) {
+  // A key can arrive before the browser delivers selectionchange.
+  dismissMovedPrompt();
   if (!isVisible() || event.isComposing) {
     return;
   }
@@ -491,14 +522,19 @@ function handleKeydown(event) {
 
   if (awaitingSearch) {
     if (popup.contains(event.target)) {
-      if (event.key === 'ArrowUp') {
+      if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) {
         event.preventDefault();
         event.stopPropagation();
         activeElement.focus({ preventScroll: true });
+      } else if (event.key === 'Tab') {
+        // The popup lives at the end of the page. Resume the editor's normal tab order.
+        activeElement.focus({ preventScroll: true });
+        hide();
       }
       return;
     }
-    if (event.key === 'ArrowDown' && activeMatch.atEnd && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const focusKey = activeMatch.atEnd ? 'ArrowDown' : 'Tab';
+    if (event.key === focusKey && !event.repeat && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
       popup.querySelector('.ghg-bang-confirm').focus({ preventScroll: true });
@@ -543,7 +579,9 @@ export function configureShortcut(gifProvider, mode) {
   if (mode === 'bang') {
     searchHint ??= <span class="ghg-search-hint" role="status" />;
     document.body.append(searchHint);
+    document.addEventListener('selectionchange', dismissMovedPrompt, true);
   } else {
+    document.removeEventListener('selectionchange', dismissMovedPrompt, true);
     searchHint?.remove();
     searchHint = undefined;
   }
@@ -552,4 +590,5 @@ export function configureShortcut(gifProvider, mode) {
   document[listen]('keydown', handleKeydown, true);
   document[listen]('focusin', handleFocus, true);
   document[listen]('mousedown', handleClickOutside, true);
+  document[listen]('turbo:render', hide);
 }
