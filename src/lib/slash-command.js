@@ -8,6 +8,7 @@ import { getSettings } from './settings.js';
 
 const SLASH_GIF_RE = /(?:^|\n)(\/gif(?:[ \t]([^\n]*))?)$/;
 const BANG_GIF_RE = /(?:^|\n)(!(?![![=\s])([^\n]*))$/;
+const DIALOG_SELECTOR = 'dialog, [role="dialog"], [aria-modal="true"]';
 
 let shortcut;
 let awaitingSearch = false;
@@ -38,11 +39,12 @@ function createPopup() {
 
 function getPopup() {
   popup ??= createPopup();
-  if (!popup.isConnected) {
-    document.body.append(popup);
-  }
-  if (searchHint && !searchHint.isConnected) {
-    document.body.append(searchHint);
+  // Dialogs pull focus back from anything outside them, so the popup has to live inside.
+  const container = activeElement?.closest(DIALOG_SELECTOR) ?? document.body;
+  for (const element of [popup, searchHint]) {
+    if (element && element.parentElement !== container) {
+      container.append(element);
+    }
   }
 
   return popup;
@@ -67,10 +69,20 @@ function positionPopup(element) {
   const width = Math.max(0, Math.min(rect.width, 480, viewportWidth - gap * 2));
   const top = spaceAbove >= height ? rect.top - height - gap : rect.bottom + gap;
 
-  popupElement.style.left = `${Math.max(gap, Math.min(rect.left, viewportWidth - width - gap))}px`;
+  const popupLeft = Math.max(gap, Math.min(rect.left, viewportWidth - width - gap));
+  const popupTop = Math.max(gap, Math.min(top, viewportHeight - height - gap));
+
+  popupElement.style.left = `${popupLeft}px`;
   popupElement.style.width = `${width}px`;
   popupElement.style.height = `${height}px`;
-  popupElement.style.top = `${Math.max(gap, Math.min(top, viewportHeight - height - gap))}px`;
+  popupElement.style.top = `${popupTop}px`;
+
+  // A transformed dialog offsets fixed children from the viewport.
+  if (popupElement.parentElement !== document.body && popupElement.style.display !== 'none') {
+    const actual = popupElement.getBoundingClientRect();
+    popupElement.style.left = `${popupLeft * 2 - actual.left}px`;
+    popupElement.style.top = `${popupTop * 2 - actual.top}px`;
+  }
 }
 
 function destroyMasonry() {
@@ -269,11 +281,11 @@ function show(element, query) {
     searchHint.textContent = '';
   }
   const popupElement = getPopup();
+  popupElement.style.display = 'flex';
   positionPopup(element);
   popupElement.querySelector('.ghg-bang-confirm').hidden = true;
   popupElement.querySelector('.ghg-slash-popup-header').hidden = false;
   popupElement.querySelector('.ghg-slash-popup-results').hidden = false;
-  popupElement.style.display = 'flex';
 
   const title = popupElement.querySelector('.ghg-slash-popup-title');
   title.textContent = query ? `Search: ${query}` : 'Trending GIFs';
@@ -527,7 +539,7 @@ function handleKeydown(event) {
         event.stopPropagation();
         activeElement.focus({ preventScroll: true });
       } else if (event.key === 'Tab') {
-        // The popup lives at the end of the page. Resume the editor's normal tab order.
+        // The popup lives at the end of the page or dialog. Resume the editor's normal tab order.
         activeElement.focus({ preventScroll: true });
         hide();
       }
