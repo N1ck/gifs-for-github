@@ -487,3 +487,48 @@ test('a confirmed bang search works in rich text comments', async ({ page }) => 
   await page.locator(images).first().click();
   await expect(editor).toHaveText('<img src="https://example.invalid/0-0.gif"/>');
 });
+
+for (const { inlineSearch, text } of [
+  { inlineSearch: 'bang', text: '!cats' },
+  { inlineSearch: 'slash', text: '/gif cats' },
+]) {
+  test(`keyboard selection works for ${text} in a dialog that traps focus`, async ({ page }) => {
+    await setup(page, { inlineSearch });
+    const editor = page.locator('#a');
+    await page.locator('#one').evaluate((form) => {
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.style.cssText = 'margin: 150px 0 0 200px; width: 700px; transform: translateX(10px)';
+      form.replaceWith(dialog);
+      dialog.append(form);
+      // GitHub's dialogs return focus to the last focused child when it leaves.
+      let lastFocused;
+      document.addEventListener('focus', ({ target }) => {
+        if (dialog.contains(target)) {
+          lastFocused = target;
+        } else {
+          lastFocused?.focus();
+        }
+      }, true);
+    });
+
+    await editor.fill(text);
+    await expect(page.locator(popup)).toBeVisible();
+    const editorBounds = await editor.boundingBox();
+    const popupBounds = await page.locator(popup).boundingBox();
+    expect(popupBounds.x).toBeCloseTo(editorBounds.x, 0);
+    expect(popupBounds.y + popupBounds.height <= editorBounds.y || popupBounds.y >= editorBounds.y + editorBounds.height).toBe(true);
+
+    if (inlineSearch === 'bang') {
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('.ghg-bang-confirm')).toBeFocused();
+      await page.keyboard.press('Enter');
+    }
+    await resolveSearch(page);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator(images).first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue('<img src="https://example.invalid/0-0.gif"/>');
+    await expect(editor).toBeFocused();
+  });
+}
